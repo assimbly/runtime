@@ -47,7 +47,7 @@
         <commons-text.version>1.15.0</commons-text.version>
         <docconverter.version>3.0.3</docconverter.version>
         <dropwizard-metrics.version>4.2.40</dropwizard-metrics.version>
-        <elasticsearch-rest-client.version>9.5.6</elasticsearch-rest-client.version>
+        <elasticsearch-rest-client.version>9.5.7</elasticsearch-rest-client.version>
         <glassfish.jaxb.version>4.0.9</glassfish.jaxb.version>
         <groovy-script.version>6.0.0</groovy-script.version>
         <httpClient5.version>5.6.5</httpClient5.version>
@@ -64,7 +64,7 @@
         <jwt.version>0.13.0</jwt.version>
         <jolokia.version>2.6.5</jolokia.version>
         <kamelet.version>4.23.0</kamelet.version>
-        <langchain4j.version>1.24.0</langchain4j.version>
+        <langchain4j.version>1.24.1</langchain4j.version>
         <langchain4j-tavily.version>1.19.0-beta29</langchain4j-tavily.version>
         <logback-classic.version>1.6.8</logback-classic.version>
         <mapdb.version>3.1.0</mapdb.version>
