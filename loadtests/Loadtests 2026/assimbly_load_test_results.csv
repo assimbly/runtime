@@ -1,0 +1,19 @@
+Run #,Env ID,Platform / Arch,JDK & Camel,GC (80% Heap),Test Workload,JMeter Duration (sec),JMeter Errors (%),Grafana Max Container CPU (%),Grafana Max Container RAM (GiB),VisualVM Idle Heap (GiB),VisualVM Max Heap (GiB),VisualVM Post-GC Heap (GiB),VisualVM Idle Classes,VisualVM Peak Classes,Notes
+1,Env 1,AWS ECS i8 (x86),JDK 21 / Camel 4.10,Parallel,1. 1500 Regressions,,,,,,,,,,Baseline
+2,Env 1,AWS ECS i8 (x86),JDK 21 / Camel 4.10,Parallel,2. XML 100KB+ EIP,,,,,,,,,,Baseline
+3,Env 1,AWS ECS i8 (x86),JDK 21 / Camel 4.10,Parallel,3. Simple + Groovy,,,,,,,,,,Baseline
+4,Env 2,AWS ECS i8 (x86),JDK 25 / Camel 4.23,Parallel,1. 1500 Regressions,,,,,,,,,,Upgrade vs Env 1
+5,Env 2,AWS ECS i8 (x86),JDK 25 / Camel 4.23,Parallel,2. XML 100KB+ EIP,,,,,,,,,,Upgrade vs Env 1
+6,Env 2,AWS ECS i8 (x86),JDK 25 / Camel 4.23,Parallel,3. Simple + Groovy,,,,,,,,,,Upgrade vs Env 1
+7,Env 3,Scaleway Intel (x86),JDK 25 / Camel 4.23,Parallel,1. 1500 Regressions,,,,,,,,,,Cloud vs Env 2
+8,Env 3,Scaleway Intel (x86),JDK 25 / Camel 4.23,Parallel,2. XML 100KB+ EIP,,,,,,,,,,Cloud vs Env 2
+9,Env 3,Scaleway Intel (x86),JDK 25 / Camel 4.23,Parallel,3. Simple + Groovy,,,,,,,,,,Cloud vs Env 2
+10,Env 4,Scaleway ARM (ARM64),JDK 25 / Camel 4.23,Parallel,1. 1500 Regressions,,,,,,,,,,ARM vs Env 3
+11,Env 4,Scaleway ARM (ARM64),JDK 25 / Camel 4.23,Parallel,2. XML 100KB+ EIP,,,,,,,,,,ARM vs Env 3
+12,Env 4,Scaleway ARM (ARM64),JDK 25 / Camel 4.23,Parallel,3. Simple + Groovy,,,,,,,,,,ARM vs Env 3
+13,Env 5,Scaleway Intel (x86),JDK 25 / Camel 4.23,G1GC,1. 1500 Regressions,,,,,,,,,,G1 vs Env 3
+14,Env 5,Scaleway Intel (x86),JDK 25 / Camel 4.23,G1GC,2. XML 100KB+ EIP,,,,,,,,,,G1 vs Env 3
+15,Env 5,Scaleway Intel (x86),JDK 25 / Camel 4.23,G1GC,3. Simple + Groovy,,,,,,,,,,G1GC vs Env 3
+16,Env 6,Scaleway Intel (x86),JDK 25 / Camel 4.23,ZGC,1. 1500 Regressions,,,,,,,,,,ZGC vs Env 3 & 5
+17,Env 6,Scaleway Intel (x86),JDK 25 / Camel 4.23,ZGC,2. XML 100KB+ EIP,,,,,,,,,,ZGC vs Env 3 & 5
+18,Env 6,Scaleway Intel (x86),JDK 25 / Camel 4.23,ZGC,3. Simple + Groovy,,,,,,,,,,ZGC vs Env 3 & 5

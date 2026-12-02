@@ -1,0 +1,140 @@
+AWS Next (next)
+
+Fluxygen: 4.20.0
+Assimbly: 6.0.0
+
+Server:
+
+Name: next.dovetail.world
+Access: public
+Environment: production
+Fluxygen: 4.20.0
+Instance ID: i-0261c56b4b512cf92
+Instance type: r7i.xlarge
+OS: Ubuntu 24
+Kernel: 6.8
+vCPU: 4
+CPU Type: Shared
+RAM: 32 GiB (30.8 GiB usable)
+
+Main Java libraries:
+
+Camel: 4.23.0
+Spring: 4.2.0
+
+JVM:
+
+Java: 25
+JVM: Java HotSpot(TM) 64-Bit Server VM (25.0.5.1+4-LTS-jvmci-b01, mixed mode)
+Java: version 25.0.5.1 2026-11-17 LTS, vendor Oracle Corporation
+Java Home: /usr/lib64/graalvm/graalvm-java25
+-XX:ThreadPriorityPolicy=1
+-XX:+UnlockExperimentalVMOptions
+-XX:+EnableJVMCIProduct
+-XX:+EnableJVMCI
+-XX:-UnlockExperimentalVMOptions
+-XX:MinHeapFreeRatio=2
+-XX:MaxHeapFreeRatio=10
+-XX:MaxRAMPercentage=80.0
+-XX:+UseParallelGC
+-XX:+UseCompactObjectHeaders
+-XX:+UseStringDeduplication
+-Dcom.sun.management.jmxremote
+-Dcom.sun.management.jmxremote.port=1100
+-Dcom.sun.management.jmxremote.rmi.port=1100
+-Dcom.sun.management.jmxremote.local.only=false
+-Dcom.sun.management.jmxremote.authenticate=false
+-Dcom.sun.management.jmxremote.ssl=false
+-Djava.rmi.server.hostname=localhost
+--sun-misc-unsafe-memory-access=allow
+-Djdk.tls.useExtendedMasterSecret=false
+-XX:+UnlockDiagnosticVMOptions
+-XX:NativeMemoryTracking=summary
+-XX:+AlwaysPreTouch
+-Djava.security.egd=file:/dev/./urandom
+--add-opens=java.base/java.lang=ALL-UNNAMED
+--add-opens=java.base/java.util=ALL-UNNAMED
+
+Memory Assimbly-test container:
+
+Total memory:		 5.4 GB
+Max heap space: 	 4.1 GB
+Startup: 			 422 MB
+After loading flows: 1,44 GB (27%)
+
+Loading of flows on startup: 2 minutes
+
+1. Split-Aggregate test
+
+Before 1: Memory 		1457 MB
+Before 1: Heap 			1715 MB
+Before 1: Metaspace 	 250 MB
+
+Split (Called 3 times):
+
+After 1: Memory 		3370 MB
+After 1: Heap 	 		2821 MB
+After 1: Metaspace 		 257 MB
+
+Exchanges start: 9
+Exchanges split: 271332 (for every split)
+
+Start Time: 17:03:19
+End: Time:  17:23:41
+Total Time: 20:22
+
+
+Before loaded classes:
+
+Total loaded: 39.390
+Shared loaded: 0
+Total unloaded: 52
+Shared unloaded: 0
+
+After loaded classes:
+
+Total loaded: 39.906
+Shared loaded: 0
+Total unloaded: 321
+Shared unloaded: 0
+
+------------------
+
+2. Scripts tests
+
+
+Before 2: Memory 	3370 MB
+Before 2: Heap 	 	2821 MB
+Before 2: Metaspace  257 MB
+
+Scripts (Called 4 times):
+
+After : Memory 	 	3700 MB
+After : Heap 	 	3081 MB
+After : Metaspace 	 265 MB
+
+Exchanges script: 1600 (for every scripts)
+
+Start Time: 17:31:46
+End: Time: 17:39:01
+Total Time: 7:15 (435 seconds)
+
+
+Before loaded classes:
+
+Total loaded: 39.906
+Shared loaded: 0
+Total unloaded: 321
+Shared unloaded: 0
+
+After loaded classes:
+
+Total loaded: 74.662
+Shared loaded: 0
+Total unloaded: 706
+Shared unloaded: 0
+
+
+
+
+

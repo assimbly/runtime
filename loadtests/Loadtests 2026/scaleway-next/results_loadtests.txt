@@ -1,0 +1,146 @@
+Scaleway Next (next-app)
+
+Fluxygen: 5.0.0 (Beta 20226-12-01)
+Assimbly: 6.1.0
+
+Server:
+
+Name: next-app.fluxygen.com
+Environment: development
+Fluxygen: next-app
+Instance ID: afba26a4-4a69-4e8d-b6d9-1d7f05dd1771
+Instance type: MEMORY3-X4C-32G
+OS: Ubuntu 24.04
+Kernel: 6.8.0-151-generic
+vCPU: 4
+CPU Type: Dedicated
+CPU: EPYC 9000 series (EPYC™ 9555P (3.2 GHz))
+RAM: 31 GiB (31.3 GiB usable)
+
+Main Java libraries:
+
+Camel: 4.23.0
+Spring: 4.2.0
+
+
+JVM:
+
+Java: 25
+JVM: Java HotSpot(TM) 64-Bit Server VM (25.0.5.1+4-LTS-jvmci-b01, mixed mode)
+Java: version 25.0.5.1 2026-11-17 LTS, vendor Oracle Corporation
+Java Home: /usr/lib64/graalvm/graalvm-java25
+-XX:ThreadPriorityPolicy=1
+-XX:+UnlockExperimentalVMOptions
+-XX:+EnableJVMCIProduct
+-XX:+EnableJVMCI
+-XX:-UnlockExperimentalVMOptions
+-XX:MinHeapFreeRatio=2
+-XX:MaxHeapFreeRatio=10
+-XX:MaxRAMPercentage=80.0
+-XX:+UseParallelGC
+-XX:+UseCompactObjectHeaders
+-XX:+UseStringDeduplication
+-Dcom.sun.management.jmxremote
+-Dcom.sun.management.jmxremote.port=1100
+-Dcom.sun.management.jmxremote.rmi.port=1100
+-Dcom.sun.management.jmxremote.local.only=false
+-Dcom.sun.management.jmxremote.authenticate=false
+-Dcom.sun.management.jmxremote.ssl=false
+-Djava.rmi.server.hostname=localhost
+--sun-misc-unsafe-memory-access=allow
+-Djdk.tls.useExtendedMasterSecret=false
+-XX:+UnlockDiagnosticVMOptions
+-XX:NativeMemoryTracking=summary
+-XX:+AlwaysPreTouch
+-Djava.security.egd=file:/dev/./urandom
+--add-opens=java.base/java.lang=ALL-UNNAMED
+--add-opens=java.base/java.util=ALL-UNNAMED
+
+
+Memory Assimbly-test container:
+
+Total memory:		 5.4 GB
+Max heap space: 	 4.1 GB
+Startup: 			 422 MB
+After loading flows: 1,60 GB (30%)
+
+Loading of flows on startup: 2 minutes
+
+
+1. Split-Aggregate test
+
+
+Before 1: Memory 		1600 MB
+Before 1: Heap 			993  MB
+Before 1: Metaspace 	225  MB
+
+Split (Called 3 times):
+
+After 1: Memory 		 3400 MB
+After 1: Heap 	 		 2886 MB
+After 1: Metaspace 		 245  MB
+
+Exchanges start: 9
+Exchanges split: 271332 (for every split)
+
+Start Time: 15:04:04
+End: Time:  15:15:59 
+Total Time: 11:55 (715 seconds) 
+
+
+
+
+Before loaded classes:
+
+Total loaded: 36.272
+Shared loaded: 0
+Total unloaded: 2
+Shared unloaded: 0
+
+
+After loaded classes:
+
+Total loaded: 38.644
+Shared loaded: 0
+Total unloaded: 4
+Shared unloaded: 0
+
+
+
+------------------
+
+2. Scripts tests
+
+
+Before 2: Memory 		 3400 MB
+Before 2: Heap 	 		 2886 MB
+Before 2: Metaspace 	 245  MB
+
+Scripts (Called 4 times):
+
+After 2: Memory 	 	 ? MB
+After 2: Heap 	 	      ? MB
+After 2: Metaspace 	      ? MB
+
+Start Time: 15:20:52
+End: Time:  ? 
+Total Time: ?
+
+Failed, didn't finish (RAM max at 4.1 GB, and then the container autorestart. Could reproduce second time)
+
+
+Exchanges script: 1600 (for every scripts)
+
+Before loaded classes:
+
+Total loaded: 38.644
+Shared loaded: 0
+Total unloaded: 4
+Shared unloaded: 0
+
+
+After loaded classes:
+
+? (Not finished)
+
+

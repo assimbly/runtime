@@ -1,0 +1,58 @@
+Development
+
+Server:
+
+Name: next.dovetail.world
+Access: public
+Environment: production
+Fluxygen: 4.20.0
+Instance ID: i-0261c56b4b512cf92
+Instance type: r7i.xlarge
+OS: Ubuntu 24
+Kernel: 6.8
+vCPU: 4
+RAM: 32 GiB (30.8 GiB usable)
+
+
+Memory Assimbly-test container:
+
+Total memory:		 5.4 GB
+Max heap space: 	 4.1 GB
+Startup: 			 422 MB
+After loading flows: 1,44 GB (27%)
+
+Loading of flows on startup: 2 minutes
+
+1. Regressions test
+
+2000 regression tests
+
+Before : Memory 	 2300 MB
+Before : Heap 		 1771 MB
+Before : Metaspace   251  MB
+
+
+After : Memory 	 	 3050 MB
+After : Heap 	 	 2068 MB
+After : Metaspace 	 305  MB
+
+
+Start Time: 16:07:00
+End: Time: 16:14:08 
+Total Time: 00:07:10
+
+
+Load classes Before Test: 
+
+Total loaded: 39.799
+Shared loaded: 0
+Total unloaded: 183
+Shared unloaded: 0
+
+
+Load classes After Test: 
+
+Total loaded: 47.261
+Shared loaded: 0
+Total unloaded: 187
+Shared unloaded: 0

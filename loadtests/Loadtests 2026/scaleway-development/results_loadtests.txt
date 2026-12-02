@@ -1,0 +1,149 @@
+Scaleway Development (development)
+
+Fluxygen: 4.17.13
+Assimbly: 5.0.12
+
+Server:
+
+Name: development.fluxygen.com
+Environment: development
+Fluxygen: development
+Instance ID: 1ace8459-0fa2-42af-8ab1-b605162f677e
+Instance type: MEMORY3-X4C-32G
+OS: Ubuntu 24.04
+Kernel: 6.8.0-151-generic
+vCPU: 4
+CPU Type: Dedicated
+CPU: EPYC 9000 series (EPYC™ 9555P (3.2 GHz))
+RAM: 31 GiB (31.3 GiB usable)
+
+Main Java libraries:
+
+Camel: 4.10.7
+Spring: 4.1.0
+
+JVM:
+
+Java: 21
+JVM: Java HotSpot(TM) 64-Bit Server VM (21.0.12.1.1+1-LTS-jvmci-23.1-b99, mixed mode, sharing)
+Java: version 21.0.12.1.1 2026-08-18 LTS, vendor Oracle Corporation
+Java Home: /usr/lib64/graalvm/graalvm-java21
+-XX:ThreadPriorityPolicy=1
+-XX:+UnlockExperimentalVMOptions
+-XX:+EnableJVMCIProduct
+-XX:-UnlockExperimentalVMOptions
+-XX:MinHeapFreeRatio=2
+-XX:MaxHeapFreeRatio=10
+-XX:MaxRAMPercentage=80.0
+-XX:+UseParallelGC
+-Dcom.sun.management.jmxremote
+-Dcom.sun.management.jmxremote.port=1100
+-Dcom.sun.management.jmxremote.rmi.port=1100
+-Dcom.sun.management.jmxremote.local.only=false
+-Dcom.sun.management.jmxremote.authenticate=false
+-Dcom.sun.management.jmxremote.ssl=false
+-Djava.rmi.server.hostname=localhost
+-Djdk.tls.useExtendedMasterSecret=false
+-XX:+UnlockDiagnosticVMOptions
+-XX:NativeMemoryTracking=summary
+-XX:+AlwaysPreTouch
+-Djava.security.egd=file:/dev/./urandom
+--add-opens=java.base/java.lang=ALL-UNNAMED
+--add-opens=java.base/java.util=ALL-UNNAMED
+
+Memory Assimbly-test container:
+
+Total memory:		  5,4 GB
+Max heap space: 	  4.1 GB
+Startup: 			  420 MB
+After loading flows:  1.98 GB (37%)
+
+Loading of flows on startup: 2 minutes
+
+Load classes Start: 
+
+Total loaded: 32.804
+Shared loaded: 0
+Total unloaded: 640
+Shared unloaded: 0
+
+
+
+1. Split-Aggregate test
+
+Before 1: Memory 	 2180 MB
+Before 1: Heap 		 1580 MB
+Before 1: Metaspace  212  MB
+
+Split (Called 3 times):
+
+After 1: Memory 	   3120 MB
+After 1: Heap 	 	   2460 MB
+After 1: Metaspace 	   220  MB
+
+Exchanges start: 9
+Exchanges split: 271332 (for every split)
+
+Start Time: 16:13:23
+End: Time:  16:23:11
+Total Time: 9:48  (588 seconds)
+
+Before loaded classes:
+
+Total loaded: 33.658
+Shared loaded: 0
+Total unloaded: 21
+Shared unloaded: 0
+
+After loaded classes:
+
+Total loaded: 33.693
+Shared loaded: 0
+Total unloaded: 739
+Shared unloaded: 0
+
+
+
+------------------
+
+2. Scripts tests
+
+
+Before 1: Memory 	   3120 MB
+Before 1: Heap 	 	   2460 MB
+Before 1: Metaspace    220  MB
+
+Scripts (Called 4 times):
+
+Note: First time with 5 times I crashed))
+
+After 2: Memory 	  4320 MB
+After 2: Heap 	 	  2985 MB
+After 2: Metaspace 	  434  MB
+
+Exchanges start: 1064
+Exchanges script: 1600 (for every scripts)
+
+Start Time: 16:41:42
+End: Time: 16:47:32
+Total Time: 5:50 (350 seconds)
+
+
+Before loaded classes:
+
+Total loaded: 33.693
+Shared loaded: 0
+Total unloaded: 739
+Shared unloaded: 0
+
+After loaded classes:
+
+Total loaded: 74.615
+Shared loaded: 0
+Total unloaded: 824
+Shared unloaded: 0
+
+
+
+
+

@@ -38,7 +38,7 @@
         <artemis-native.version>2.0.0</artemis-native.version>
         <angus.mail.version>2.0.5</angus.mail.version>
         <bouncycastle.version>1.87</bouncycastle.version>
-        <camel.version>4.23.0</camel.version>
+        <camel.version>4.24.0</camel.version>
         <commons-beanutils>1.11.0</commons-beanutils>
         <commons-cli.version>1.11.0</commons-cli.version>
         <commons-configuration2.version>2.15.1</commons-configuration2.version>
@@ -49,7 +49,7 @@
         <dropwizard-metrics.version>4.2.40</dropwizard-metrics.version>
         <elasticsearch-rest-client.version>9.5.7</elasticsearch-rest-client.version>
         <glassfish.jaxb.version>4.0.9</glassfish.jaxb.version>
-        <groovy-script.version>6.0.0</groovy-script.version>
+        <groovy-script.version>6.0.1</groovy-script.version>
         <httpClient5.version>5.6.5</httpClient5.version>
         <ibmmq-client.version>10.0.1.0</ibmmq-client.version>
         <jackson.version>3.3.0</jackson.version>

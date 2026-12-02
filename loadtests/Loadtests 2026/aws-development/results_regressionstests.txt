@@ -1,0 +1,60 @@
+Development
+
+Server:
+
+Name: development.dovetail.world
+Access: public
+Environment: development
+Fluxygen: 4.17.13
+Instance ID: i-00c16e8cc2302076d
+Instance type: r8i-flex.xlarge
+OS: Ubuntu 24
+Kernel: 6.8
+vCPU: 4
+RAM: 32 GiB (30.8 GiB usable)
+
+
+Memory Container:
+
+Total memory:		 5.4 GB
+Max heap space: 	 4.1 GB
+Startup: 			 440 MB
+After loading flows: 2.3 GB (41%)
+
+Loading of flows on startup: 6 minutes
+
+1. Regressions test
+
+2000 regression tests
+
+Before : Memory 	2700 MB
+Before : Heap 		1903 MB
+Before : Metaspace  262 MB
+
+
+After : Memory 	 MB
+After : Heap 	 	 MB
+After : Metaspace 	  MB
+
+
+Start Time: 10:33:00
+End: Time:  10:41:39
+Total Time: 00:08:39
+
+
+Load classes Before Test: 
+
+Total loaded: 33.514
+Shared loaded: 0
+Total unloaded: 705
+Shared unloaded: 0
+
+
+Load classes After Test: 
+
+Total loaded: 39.352
+Shared loaded: 0
+Total unloaded: 725
+Shared unloaded: 0
+
+

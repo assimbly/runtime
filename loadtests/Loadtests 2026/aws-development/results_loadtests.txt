@@ -1,0 +1,151 @@
+AWS Development (development)
+
+Server:
+
+Name: development.dovetail.world
+Access: public
+Environment: development
+Fluxygen: 4.17.13
+Instance ID: i-00c16e8cc2302076d
+Instance type: r8i-flex.xlarge
+OS: Ubuntu 24
+Kernel: 6.8
+vCPU: 4
+CPU Type: Shared
+RAM: 32 GiB (30.8 GiB usable)
+
+Main Java libraries:
+
+Camel: 4.10.7
+Spring: 4.1.0
+
+JVM
+
+Java: 21
+JVM: Java HotSpot(TM) 64-Bit Server VM (21.0.12.1.1+1-LTS-jvmci-23.1-b99, mixed mode, sharing)
+Java: version 21.0.12.1.1 2026-08-18 LTS, vendor Oracle Corporation
+Java Home: /usr/lib64/graalvm/graalvm-java21
+-XX:ThreadPriorityPolicy=1
+-XX:+UnlockExperimentalVMOptions
+-XX:+EnableJVMCIProduct
+-XX:-UnlockExperimentalVMOptions
+-XX:MinHeapFreeRatio=2
+-XX:MaxHeapFreeRatio=10
+-XX:MaxRAMPercentage=80.0
+-XX:+UseParallelGC
+-Dcom.sun.management.jmxremote
+-Dcom.sun.management.jmxremote.port=1100
+-Dcom.sun.management.jmxremote.rmi.port=1100
+-Dcom.sun.management.jmxremote.local.only=false
+-Dcom.sun.management.jmxremote.authenticate=false
+-Dcom.sun.management.jmxremote.ssl=false
+-Djava.rmi.server.hostname=localhost
+-Djdk.tls.useExtendedMasterSecret=false
+-XX:+UnlockDiagnosticVMOptions
+-XX:NativeMemoryTracking=summary
+-XX:+AlwaysPreTouch
+-Djava.security.egd=file:/dev/./urandom
+--add-opens=java.base/java.lang=ALL-UNNAMED
+--add-opens=java.base/java.util=ALL-UNNAMED
+
+Memory Assimbly-test container:
+
+Total memory:		 5.4 GB
+Max heap space: 	 4.1 GB
+Startup: 			 440 MB
+After loading flows: 2.3 GB (41%)
+
+Loading of flows on startup: 6 minutes
+
+Load classes Start: 
+
+Total loaded: 33.263
+
+Shared loaded: 0
+
+Total unloaded: 650
+
+Shared unloaded: 0
+
+16:10:13 --> 16:30:39
+
+
+1. Split-Aggregate test
+
+
+Before 1: Memory 	   2300 MB
+Before 1: Heap 		   1708 MB
+Before 1: Metaspace 	200 MB
+
+Split (Called 3 times):
+
+After 1: Memory 	   3460 MB
+After 1: Heap 	 	   2800 MB
+After 1: Metaspace 	    219 MB
+
+Exchanges start: 9
+Exchanges split: 271332 (for every split)
+
+Start Time: 10:28:42
+End: Time:  10:49:11
+Total Time: 20:39 (1239 seconds)
+
+
+Before loaded classes:
+
+Total loaded: 33.658
+Shared loaded: 0
+Total unloaded: 21
+Shared unloaded: 0
+
+After loaded classes:
+
+Total loaded: 33.795
+Shared loaded: 0
+Total unloaded: 598
+Shared unloaded: 0
+
+
+------------------
+
+2. Scripts tests
+
+
+Before 2: Memory 	3000 MB
+Before 2: Heap 	 	2300 MB
+Before 2: Metaspace 220  MB
+
+Scripts (Called 4 times):
+
+Note: First time with 5 times I crashed))
+
+After 2: Memory 	 4850 MB
+After 2: Heap 	 	 3500 MB
+After 2: Metaspace 	 433  MB
+
+Exchanges start: ? (status says failed)
+Exchanges script: 1600 (for every scripts)
+
+Start Time: 11:51:53
+End: Time: 11:59:31  
+Total Time: 7:38 (458 seconds)
+
+
+Before loaded classes:
+
+Total loaded: 33.795
+Shared loaded: 0
+Total unloaded: 598
+Shared unloaded: 0
+
+After loaded classes:
+
+Total loaded: 74.662
+Shared loaded: 0
+Total unloaded: 706
+Shared unloaded: 0
+
+
+
+
+
