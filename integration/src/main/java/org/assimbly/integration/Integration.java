@@ -8,6 +8,7 @@ import org.apache.camel.ProducerTemplate;
 import org.assimbly.dil.validation.HttpsCertificateValidator;
 import org.assimbly.dil.validation.beans.ValidationExpression;
 import org.assimbly.dil.validation.beans.FtpSettings;
+import org.assimbly.dil.validation.beans.JdbcConnectionSettings;
 import org.assimbly.dil.validation.beans.Regex;
 import org.assimbly.dil.validation.beans.script.EvaluationRequest;
 import org.assimbly.dil.validation.beans.script.EvaluationResponse;
@@ -1021,6 +1022,12 @@ public interface Integration {
 	 * @return result of validation
 	 */
     ValidationErrorMessage validateFtp(FtpSettings ftpSettings) throws IOException;
+
+	/**
+	 * Tests the jdbc connection of the SQL2 step
+	 * @return null when the connection opens, otherwise the reason it did not
+	 */
+    ValidationErrorMessage validateJdbcConnection(JdbcConnectionSettings settings);
 
 	/**
 	 * Validates a regex expression

@@ -26,6 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import org.assimbly.dil.loader.FlowLoaderReport;
 import org.assimbly.dil.validation.beans.FtpSettings;
+import org.assimbly.dil.validation.beans.JdbcConnectionSettings;
 import org.assimbly.dil.validation.beans.Regex;
 import org.assimbly.dil.validation.beans.ValidationExpression;
 import org.assimbly.dil.validation.beans.script.EvaluationRequest;
@@ -1187,6 +1188,11 @@ public class CamelIntegration extends BaseIntegration {
     public ValidationErrorMessage validateFtp(FtpSettings ftpSettings) throws IOException {
         FtpValidator ftpValidator = new FtpValidator();
         return ftpValidator.validate(ftpSettings);
+    }
+
+    @Override
+    public ValidationErrorMessage validateJdbcConnection(JdbcConnectionSettings settings) {
+        return new JdbcConnectionValidator().validate(settings);
     }
 
     @Override

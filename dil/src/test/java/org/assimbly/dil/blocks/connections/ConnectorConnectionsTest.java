@@ -12,15 +12,18 @@ import org.jasypt.properties.EncryptableProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConnectorConnectionsTest {
 
@@ -127,5 +130,45 @@ class ConnectorConnectionsTest {
 
         PulsarClient client = assertInstanceOf(PulsarClient.class, context.getRegistry().lookupByName("pulsarDispatch"));
         resourcesToClose.add(client);
+    }
+
+    @Test
+    void incompleteJdbcConnectionIsReportedBeforeDecrypting() {
+        TreeMap<String, String> props = jdbcProperties("", "undefined");
+        props.put("connection.db1.password", new EncryptionUtil("another-secret").encrypt("secret"));
+
+        Exception e = assertThrows(IllegalArgumentException.class, () -> new Connection(context, props, "to.step1.connection.id").start());
+        assertEquals("Database connection 'postgres' is incomplete: host is missing, port is missing.", e.getMessage());
+    }
+
+    @Test
+    void jdbcPasswordWithAnotherKeyNamesTheConnection() {
+        TreeMap<String, String> props = jdbcProperties("localhost", "5432");
+        props.put("connection.db1.password", new EncryptionUtil("another-secret").encrypt("secret"));
+
+        Exception e = assertThrows(IllegalStateException.class, () -> new Connection(context, props, "to.step1.connection.id").start());
+        assertTrue(e.getMessage().startsWith("Could not decrypt the 'password' of connection 'postgres'."), e.getMessage());
+    }
+
+    @Test
+    void completeJdbcConnectionBindsDataSource() throws Exception {
+        TreeMap<String, String> props = jdbcProperties("localhost", "5432");
+        props.put("connection.db1.password", new EncryptionUtil("test-secret").encrypt("secret"));
+
+        new Connection(context, props, "to.step1.connection.id").start();
+
+        assertInstanceOf(DriverManagerDataSource.class, context.getRegistry().lookupByName("db1"));
+    }
+
+    private static TreeMap<String, String> jdbcProperties(String host, String port) {
+        TreeMap<String, String> props = new TreeMap<>();
+        props.put("to.step1.connection.id", "db1");
+        props.put("connection.db1.type", "jdbc");
+        props.put("connection.db1.name", "postgres");
+        props.put("connection.db1.dbtype", "postgres");
+        props.put("connection.db1.host", host);
+        props.put("connection.db1.port", port);
+        props.put("connection.db1.username", "user");
+        return props;
     }
 }

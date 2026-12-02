@@ -55,13 +55,18 @@ public class Connection {
 
 	private void startConnection() throws Exception{
 
-        EncryptableProperties decryptedProperties = decryptProperties(properties);
-
         if(connectionType==null){
             connectionType = "unconfigured";
         }else{
             connectionType = connectionType.toLowerCase();
         }
+
+        // Why: an incomplete connection should be reported as such, not as a failure to decrypt one of its values
+        if (connectionType.equals("jdbc")) {
+            JDBCConnection.checkComplete(properties, connectionId, connectionName(connectionId));
+        }
+
+        EncryptableProperties decryptedProperties = decryptProperties(properties);
 
         switch (connectionType) {
 
@@ -130,13 +135,37 @@ public class Connection {
             String propertyValue = entry.getValue();
 
             if (isEncodedString(propertyValue)) {
-                propertyValue = encryptionUtil.decrypt(propertyValue);
+                propertyValue = decrypt(encryptionUtil, propertyKey, propertyValue);
             }
 
             encryptableProperties.put(propertyKey, propertyValue == null ? "" : propertyValue);
         }
 
         return encryptableProperties;
+    }
+
+    private String decrypt(EncryptionUtil encryptionUtil, String propertyKey, String propertyValue) {
+        try {
+            return encryptionUtil.decrypt(propertyValue);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new IllegalStateException("Could not decrypt " + describe(propertyKey)
+                    + ". It was probably encrypted with another key than ASSIMBLY_ENCRYPTION_SECRET:"
+                    + " enter the value again and reinstall the flow.", e);
+        }
+    }
+
+    /** Names a property as "the 'password' of connection 'postgres'" when it belongs to a connection. */
+    private String describe(String propertyKey) {
+        String[] parts = propertyKey.split("\\.");
+        if (parts.length == 3 && parts[0].equals("connection")) {
+            return "the '" + parts[2] + "' of connection '" + connectionName(parts[1]) + "'";
+        }
+        return "the value of '" + propertyKey + "'";
+    }
+
+    private String connectionName(String id) {
+        String name = properties.get("connection." + id + ".name");
+        return name == null || name.isBlank() ? id : name;
     }
 
     private boolean isEncodedString(String input) {
