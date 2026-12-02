@@ -1058,6 +1058,9 @@ public class CamelIntegration extends BaseIntegration {
 			// init AS2 inbound security
 			initializeAs2InboundSecurity(props);
 
+			// init AS2 outbound MIC algorithms
+			initializeAs2OutboundMicAlgorithms(props);
+
 			//create connections & install dependencies if needed
 			createConnections(props);
 
@@ -1389,6 +1392,23 @@ public class CamelIntegration extends BaseIntegration {
 					e.printStackTrace();
 					// Handle reflection exceptions
 				}
+			}
+		}
+	}
+
+	// Camel 4.10 types signedReceiptMicAlgorithms as String[] and cannot convert a URI value such as "sha-256,sha1",
+	// so bind the value as a String[] bean and point the option at it.
+	private void initializeAs2OutboundMicAlgorithms(TreeMap<String, String> properties) {
+		Pattern micAlgorithms = Pattern.compile("(as2://client/send\\?[^\"]*?signedReceiptMicAlgorithms=)([^&\"]+)");
+
+		for (Map.Entry<String, String> entry : properties.entrySet()) {
+			if (entry.getKey().endsWith("route") && entry.getValue() != null) {
+				entry.setValue(micAlgorithms.matcher(entry.getValue()).replaceAll(match -> {
+					String[] algorithms = Arrays.stream(match.group(2).split(",")).map(String::trim).toArray(String[]::new);
+					String beanId = "signedReceiptMicAlgorithms-" + UUID.randomUUID();
+					context.getRegistry().bind(beanId, algorithms);
+					return Matcher.quoteReplacement(match.group(1) + "#" + beanId);
+				}));
 			}
 		}
 	}
