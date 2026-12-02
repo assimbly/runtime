@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.assimbly.dil.validation.HttpsCertificateValidator;
 import org.assimbly.dil.validation.beans.ValidationExpression;
 import org.assimbly.dil.validation.beans.FtpSettings;
+import org.assimbly.dil.validation.beans.JdbcConnectionSettings;
 import org.assimbly.dil.validation.beans.Regex;
 import org.assimbly.dil.validation.beans.script.BadRequestResponse;
 import org.assimbly.dil.validation.beans.script.EvaluationRequest;
@@ -217,6 +218,38 @@ public class ValidationRuntime {
         } catch (Exception e) {
             log.error("Error",e);
             return ResponseUtil.createFailureResponse(1L, mediaType, "/validation/ftp", e.getMessage(), plainResponse);
+        }
+
+    }
+
+    @Operation(summary = "Test the database connection of the SQL2 step")
+    @PostMapping(
+            path = "/validation/sql2",
+            consumes = {MediaType.APPLICATION_JSON_VALUE},
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE, MediaType.TEXT_PLAIN_VALUE}
+    )
+    public ResponseEntity<String> validateSql2Connection(
+            @RequestBody String body,
+            @Parameter(hidden = true) @RequestHeader(value = "Accept") String mediaType
+    ) {
+
+        boolean plainResponse = true;
+
+        try {
+
+            JdbcConnectionSettings settings = MAPPER.readValue(body, JdbcConnectionSettings.class);
+
+            ValidationErrorMessage connectionResp = integration.validateJdbcConnection(settings);
+
+            if(connectionResp!=null) {
+                return ResponseUtil.createSuccessResponse(1L, mediaType, "/validation/sql2", MAPPER.writeValueAsString(connectionResp), plainResponse);
+            } else {
+                return ResponseUtil.createNoContentResponse(1L, mediaType);
+            }
+
+        } catch (Exception e) {
+            log.error("Error",e);
+            return ResponseUtil.createFailureResponse(1L, mediaType, "/validation/sql2", e.getMessage(), plainResponse);
         }
 
     }

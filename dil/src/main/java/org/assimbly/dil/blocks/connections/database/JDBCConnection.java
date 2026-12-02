@@ -7,13 +7,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+
 
 public class JDBCConnection {
 
     protected Logger log = LoggerFactory.getLogger(getClass());
 
     private final CamelContext context;
-    private final EncryptableProperties properties;
+    private final Properties properties;
     private final String connectionId;
 
     private String dbtype;
@@ -26,6 +33,56 @@ public class JDBCConnection {
         this.context = context;
         this.properties = properties;
         this.connectionId = connectionId;
+    }
+
+    /** For a connection test, which needs no Camel context: see {@link #connect()}. */
+    public JDBCConnection(Properties properties, String connectionId) {
+        this.context = null;
+        this.properties = properties;
+        this.connectionId = connectionId;
+    }
+
+    /**
+     * Opens one connection with the same driver, url and credentials as the step's datasource,
+     * so a connection test connects the way the step does. The caller closes it.
+     */
+    public Connection connect() throws SQLException {
+        setFields();
+        return createDataSource().getConnection();
+    }
+
+    /**
+     * Fails when the connection lacks a database type, or both a url and a host with a numeric port.
+     * Checked on the properties as received, so before any of its values is decrypted.
+     */
+    public static void checkComplete(Map<String, String> properties, String connectionId, String connectionName) {
+        String prefix = "connection." + connectionId + ".";
+        List<String> problems = new ArrayList<>();
+
+        if (isMissing(properties.get(prefix + "dbtype"))) {
+            problems.add("database type is missing");
+        }
+        if (isMissing(properties.get(prefix + "url"))) {
+            if (isMissing(properties.get(prefix + "host"))) {
+                problems.add("host is missing");
+            }
+            String port = properties.get(prefix + "port");
+            if (isMissing(port)) {
+                problems.add("port is missing");
+            } else if (!port.chars().allMatch(Character::isDigit)) {
+                problems.add("port '" + port + "' is not a number");
+            }
+        }
+
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException("Database connection '" + connectionName + "' is incomplete: "
+                    + String.join(", ", problems) + ".");
+        }
+    }
+
+    // Why: a field never filled in the designer can arrive as the text "undefined"
+    private static boolean isMissing(String value) {
+        return value == null || value.isBlank() || value.equals("undefined");
     }
 
     public void start(String direction, Object stepId) throws Exception {
@@ -101,24 +158,26 @@ public class JDBCConnection {
         String port = properties.getProperty("connection." + connectionId + ".port");
         String dbName = properties.getProperty("connection." + connectionId + ".dbname");
 
-        url = createUrl(host, port, dbName);
+        url = createUrl(dbtype, host, port, dbName);
     }
 
-    private String createUrl(String host, String port, String dbName) {
+    static String createUrl(String dbtype, String host, String port, String dbName) {
         String databaseType = dbtype.toLowerCase();
+        // Why: without the database in the url, MySQL fails with "No database selected" and Postgres uses the user's database
+        String database = (dbName == null || dbName.isBlank()) ? "" : dbName;
 
         return switch (databaseType) {
             case "mysql" -> (host != null && port != null)
-                    ? "jdbc:mysql://" + host + ":" + port + "/"
-                    : "jdbc:mysql://localhost:3306/";
+                    ? "jdbc:mysql://" + host + ":" + port + "/" + database
+                    : "jdbc:mysql://localhost:3306/" + database;
 
             case "oracle" -> (host != null && port != null)
-                    ? "jdbc:oracle:thin:@" + host + ":" + port
+                    ? "jdbc:oracle:thin:@" + host + ":" + port + (database.isEmpty() ? "" : "/" + database)
                     : "jdbc:oracle:thin:@localhost:1521:orcl";
 
             case "postgres", "postgresql" -> (host != null && port != null)
-                    ? "jdbc:postgresql://" + host + ":" + port + "/"
-                    : "jdbc:postgresql://localhost:5432/";
+                    ? "jdbc:postgresql://" + host + ":" + port + "/" + database
+                    : "jdbc:postgresql://localhost:5432/" + database;
 
             case "sqlserver" -> (host != null && port != null)
                     ? "jdbc:sqlserver://" + host + ":" + port
@@ -129,12 +188,12 @@ public class JDBCConnection {
                     + ";encrypt=true;trustServerCertificate=true;";
 
             case "db2" -> (host != null && port != null)
-                    ? "jdbc:db2://" + host + ":" + port + "/"
-                    : "jdbc:db2://localhost:50000/";
+                    ? "jdbc:db2://" + host + ":" + port + "/" + database
+                    : "jdbc:db2://localhost:50000/" + database;
 
             case "informix", "informix-sqli" -> (host != null && port != null)
-                    ? "jdbc:informix-sqli://" + host + ":" + port + "/"
-                    : "jdbc:informix-sqli://localhost:9088/";
+                    ? "jdbc:informix-sqli://" + host + ":" + port + "/" + database
+                    : "jdbc:informix-sqli://localhost:9088/" + database;
 
             case "sqlite" -> (host != null && port != null)
                     ? "jdbc:sqlite://" + host + ":" + port + "/"
@@ -154,11 +213,7 @@ public class JDBCConnection {
             connectionIdValue = properties.getProperty(direction + "." + stepId + ".connection.id");
         }
 
-        DriverManagerDataSource ds = new DriverManagerDataSource();
-        ds.setDriverClassName(driver);
-        ds.setUrl(url);
-        ds.setUsername(username);
-        ds.setPassword(password);
+        DriverManagerDataSource ds = createDataSource();
 
         //Add datasource to registry
         Registry registry = context.getRegistry();
@@ -166,6 +221,15 @@ public class JDBCConnection {
 
         log.info("Datasource has been created for {} with connection ID: {}", dbtype, connectionIdValue);
 
+    }
+
+    private DriverManagerDataSource createDataSource() {
+        DriverManagerDataSource ds = new DriverManagerDataSource();
+        ds.setDriverClassName(driver);
+        ds.setUrl(url);
+        ds.setUsername(username);
+        ds.setPassword(password);
+        return ds;
     }
 
 }
