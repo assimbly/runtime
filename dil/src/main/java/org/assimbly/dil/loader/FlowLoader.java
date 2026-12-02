@@ -325,8 +325,7 @@ public class FlowLoader extends RouteBuilder {
 			return encryptionUtil.decrypt(encrypted);
 		} catch (IllegalArgumentException | IllegalStateException e) {
 			throw new IllegalStateException("Could not decrypt an encrypted value of this step."
-					+ " It was probably encrypted with another key than ASSIMBLY_ENCRYPTION_SECRET:"
-					+ " enter the value again and reinstall the flow.", e);
+					+ " Enter the value again and reinstall the flow.", e);
 		}
 	}
 

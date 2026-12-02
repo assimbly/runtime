@@ -147,7 +147,8 @@ class ConnectorConnectionsTest {
         props.put("connection.db1.password", new EncryptionUtil("another-secret").encrypt("secret"));
 
         Exception e = assertThrows(IllegalStateException.class, () -> new Connection(context, props, "to.step1.connection.id").start());
-        assertTrue(e.getMessage().startsWith("Could not decrypt the 'password' of connection 'postgres'."), e.getMessage());
+        assertEquals("Could not decrypt the 'password' of connection 'postgres'. Enter the value again and reinstall the flow.",
+                e.getMessage());
     }
 
     @Test

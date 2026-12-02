@@ -149,8 +149,7 @@ public class Connection {
             return encryptionUtil.decrypt(propertyValue);
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw new IllegalStateException("Could not decrypt " + describe(propertyKey)
-                    + ". It was probably encrypted with another key than ASSIMBLY_ENCRYPTION_SECRET:"
-                    + " enter the value again and reinstall the flow.", e);
+                    + ". Enter the value again and reinstall the flow.", e);
         }
     }
 
