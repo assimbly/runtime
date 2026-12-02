@@ -18,6 +18,11 @@ spec:
         title: "FlowID"
         description: "Flow ID of the flow"
         type: "string"
+      concurrentConsumers:
+        title: "Concurrent Consumers"
+        description: "Maximum number of messages handled at the same time; the others wait in the queue"
+        type: "integer"
+        default: 8
       in:
         title: "Source Endpoint"
         type: "string"
@@ -42,7 +47,7 @@ spec:
     route:
       routeConfigurationId: "{{routeConfigurationId}}"
       from:
-        uri: "{{transport}}:{{flowId}}?virtualThreadPerTask=true&size=10000"
+        uri: "{{transport}}:{{flowId}}?virtualThreadPerTask=true&concurrentConsumers={{concurrentConsumers}}&size=10000"
         steps:
         - step:
             id: "step-{{stepId}}"

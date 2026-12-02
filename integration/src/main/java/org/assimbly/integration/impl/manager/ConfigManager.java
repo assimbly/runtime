@@ -343,7 +343,7 @@ public class ConfigManager {
         ThreadPoolProfile threadPoolProfile = context.getExecutorServiceManager().getDefaultThreadPoolProfile();
         threadPoolProfile.setPoolSize(poolSize);
         threadPoolProfile.setMaxPoolSize(maxPoolSize);
-        threadPoolProfile.setMaxQueueSize(maxQueueSize);
+        threadPoolProfile.setMaxQueueSize(queueSizeOrTaskLimit(maxPoolSize, maxQueueSize));
 
         log.info("Apache Camel Thread model:{}", ThreadType.current());
 
@@ -351,8 +351,14 @@ public class ConfigManager {
 
     public void setThreadProfile(String name, int poolSize, int maxPoolSize, int maxQueueSize) {
         ThreadPoolProfileBuilder builder = new ThreadPoolProfileBuilder(name);
-        builder.poolSize(poolSize).maxPoolSize(maxPoolSize).maxQueueSize(maxQueueSize).rejectedPolicy(ThreadPoolRejectedPolicy.CallerRuns).keepAliveTime(10L);
+        builder.poolSize(poolSize).maxPoolSize(maxPoolSize).maxQueueSize(queueSizeOrTaskLimit(maxPoolSize, maxQueueSize)).rejectedPolicy(ThreadPoolRejectedPolicy.CallerRuns).keepAliveTime(10L);
         context.getExecutorServiceManager().registerThreadPoolProfile(builder.build());
+    }
+
+    // With virtual threads Camel ignores the pool sizes and runs as many tasks at the same time as the queue size.
+    // The maximum pool size is passed there, so that it stays the limit on the tasks that run at the same time.
+    private static int queueSizeOrTaskLimit(int maxPoolSize, int maxQueueSize) {
+        return ThreadType.current() == ThreadType.VIRTUAL ? maxPoolSize : maxQueueSize;
     }
 
     public void setGlobalOptions() {
