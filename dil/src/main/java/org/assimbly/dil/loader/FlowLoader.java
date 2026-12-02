@@ -297,7 +297,7 @@ public class FlowLoader extends RouteBuilder {
 		}
 
 		if (encryptionUtil == null) {
-			throw new IllegalStateException("The Flow has encrypted values, but no encryption key is set (ASSIMBLY_ENCRYPTION_SECRET)");
+			throw new IllegalStateException("The Flow has encrypted values, but no encryption key is set.");
 		}
 
 		Pattern pattern = Pattern.compile(EncryptionUtil.ENCODE_PREFIX_REGEX);
