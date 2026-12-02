@@ -297,7 +297,7 @@ public class FlowLoader extends RouteBuilder {
 		}
 
 		if (encryptionUtil == null) {
-			throw new IllegalStateException("The Flow has encrypted values, but no encryption key is set (ASSIMBLY_ENCRYPTION_SECRET)");
+			throw new IllegalStateException("The Flow has encrypted values, but no encryption key is set.");
 		}
 
 		Pattern pattern = Pattern.compile(EncryptionUtil.ENCODE_PREFIX_REGEX);
@@ -309,7 +309,7 @@ public class FlowLoader extends RouteBuilder {
 			String encrypted = matcher.group();
 
 			// The step is XML, so a decrypted value with & < or " would otherwise break it
-			String decrypted = StringEscapeUtils.escapeXml10(encryptionUtil.decrypt(encrypted));
+			String decrypted = StringEscapeUtils.escapeXml10(decrypt(encrypted));
 
 			matcher.appendReplacement(result,
 					Matcher.quoteReplacement(decrypted));
@@ -318,6 +318,15 @@ public class FlowLoader extends RouteBuilder {
 		matcher.appendTail(result);
 
 		return result.toString();
+	}
+
+	private String decrypt(String encrypted) {
+		try {
+			return encryptionUtil.decrypt(encrypted);
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			throw new IllegalStateException("Could not decrypt an encrypted value of this step."
+					+ " Enter the value again and reinstall the flow.", e);
+		}
 	}
 
 	public void setMetadata() {
