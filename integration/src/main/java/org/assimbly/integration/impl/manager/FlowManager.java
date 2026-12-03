@@ -126,6 +126,11 @@ public class FlowManager {
         }
     }
 
+    /** The key a Flow's ENC(...) values are decrypted with: ASSIMBLY_ENCRYPTION_SECRET when it is set, otherwise the fallback. */
+    public EncryptionUtil getEncryptionUtil() {
+        return encryptionUtil.get();
+    }
+
     private static boolean hasEncryptionSecret() {
         return ASSIMBLY_ENCRYPTION_SECRET != null && !ASSIMBLY_ENCRYPTION_SECRET.isEmpty();
     }

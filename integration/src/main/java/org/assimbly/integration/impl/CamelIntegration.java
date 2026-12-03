@@ -458,8 +458,10 @@ public class CamelIntegration extends BaseIntegration {
         EncryptableProperties encryptableProperties = new EncryptableProperties(encryptionUtil.getTextEncryptor());
 
         registry.bind("encryptableProperties", encryptableProperties);
-        registry.bind("encryptionUtil", EncryptionUtil.class, encryptionUtil);
         flowManager.setFallbackEncryptionUtil(encryptionUtil);
+        // Connections decrypt their keys with the key the rest of the Flow is decrypted with, so a connection's
+        // password encrypted with ASSIMBLY_ENCRYPTION_SECRET decrypts like a step option's
+        registry.bind("encryptionUtil", EncryptionUtil.class, flowManager.getEncryptionUtil());
 
         try {
             setCaching();
