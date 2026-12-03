@@ -20,6 +20,7 @@ import org.assimbly.dil.blocks.exceptions.AS2BusinessException;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +37,8 @@ import java.security.KeyPairGenerator;
 import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -152,6 +155,40 @@ class AS2MDNProcessorTest {
     }
 
     @Test
+    void verifiesSignatureOverTheBytesAsReceived() throws Exception {
+        byte[] signedPart = partnerFormattedReportPart();
+        Exchange exchange = exchangeWithResponse(signedMdnResponse(signedPart, sign(signedPart)));
+        exchange.getIn().setHeader(PARTNER_CERTIFICATE_HEADER, partnerCertificates);
+
+        // Re-serialising the parsed part changes its bytes, so only a check over the received bytes passes
+        MultipartSignedEntity signedEntity = (MultipartSignedEntity) exchange.getIn().getBody();
+        ByteArrayOutputStream reserialised = new ByteArrayOutputStream();
+        signedEntity.getSignedDataEntity().writeTo(reserialised);
+        assertFalse(Arrays.equals(signedPart, reserialised.toByteArray()));
+
+        processor.process(exchange);
+
+        assertMdnHeaders(exchange);
+        assertEquals(true, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
+    }
+
+    @Test
+    void rejectsSignatureOfAChangedMdn() throws Exception {
+        byte[] signedPart = partnerFormattedReportPart();
+        byte[] signature = sign(signedPart);
+        byte[] changedPart = new String(signedPart, StandardCharsets.US_ASCII)
+                .replace("Partner AS2", "Partner AS3").getBytes(StandardCharsets.US_ASCII);
+        assertFalse(Arrays.equals(signedPart, changedPart));
+        Exchange exchange = exchangeWithResponse(signedMdnResponse(changedPart, signature));
+        exchange.getIn().setHeader(PARTNER_CERTIFICATE_HEADER, partnerCertificates);
+
+        processor.process(exchange);
+
+        assertEquals(true, exchange.getIn().getHeader("AS2MDN-Signed"));
+        assertEquals(false, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
+    }
+
+    @Test
     void reportsWhatThePartnerReturnedWhenItIsNotAnMdn() throws Exception {
         BasicClassicHttpResponse response = response("text/html; charset=UTF-8",
                 "<html><body>Unknown AS2 partner</body></html>".getBytes(StandardCharsets.UTF_8));
@@ -216,6 +253,38 @@ class AS2MDNProcessorTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         signed.writeTo(bytes);
         return response(signed.getContentType(), bytes.toByteArray());
+    }
+
+    /** The MDN report part the way a partner may format it: folded header, extra spaces. Legal MIME, not Camel's own output. */
+    private static byte[] partnerFormattedReportPart() {
+        String part = "content-type:   multipart/report;\r\n"
+                + "\treport-type=disposition-notification;\r\n"
+                + "\tboundary=\"" + REPORT_BOUNDARY + "\"\r\n"
+                + "\r\n"
+                + REPORT_BODY;
+        return part.getBytes(StandardCharsets.US_ASCII);
+    }
+
+    private static byte[] sign(byte[] content) throws Exception {
+        return SigningUtils.createSigningGenerator(AS2SignatureAlgorithm.SHA256WITHRSA, partnerCertificates,
+                partnerKeys.getPrivate()).generate(new CMSProcessableByteArray(content), false).getEncoded();
+    }
+
+    /** A multipart/signed MDN written byte by byte, so the signed part is sent exactly as given. */
+    private static BasicClassicHttpResponse signedMdnResponse(byte[] signedPart, byte[] signature) throws Exception {
+        String boundary = "signed-boundary";
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.US_ASCII));
+        bytes.write(signedPart);
+        bytes.write(("\r\n--" + boundary + "\r\n"
+                + "Content-Type: application/pkcs7-signature; name=smime.p7s\r\n"
+                + "Content-Transfer-Encoding: base64\r\n"
+                + "Content-Disposition: attachment; filename=smime.p7s\r\n"
+                + "\r\n"
+                + Base64.getMimeEncoder().encodeToString(signature) + "\r\n"
+                + "--" + boundary + "--\r\n").getBytes(StandardCharsets.US_ASCII));
+        return response("multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\""
+                + boundary + "\"", bytes.toByteArray());
     }
 
     private static BasicClassicHttpResponse response(String contentType, byte[] body) {
