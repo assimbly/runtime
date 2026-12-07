@@ -51,6 +51,10 @@ spec:
         title: ValidateSigningCertificateChain
         description: ValidateSigningCertificateChain
         type: string
+      signingAlgorithm:
+        title: SigningAlgorithm
+        description: "Algorithm to sign MDNs with, set from the signing certificate"
+        type: string
       muteException:
         title: MuteException
         description: "When the flow fails, answer the partner without the error text"
@@ -94,7 +98,7 @@ spec:
     route:
       routeConfigurationId: "{{routeConfigurationId}}"
       from:
-        uri: "as2://server/listen?serverPortNumber={{serverPortNumber}}&requestUriPattern={{requestUriPattern}}&as2From={{as2From}}&as2To={{as2To}}&serverFqdn={{serverFqdn}}&as2MessageStructure={{as2MessageStructure}}&signingPrivateKey=RAW({{?signingPrivateKey}})&decryptingPrivateKey=RAW({{?decryptingPrivateKey}})&signingCertificateChain=RAW({{?signingCertificateChain}})&validateSigningCertificateChain=RAW({{?validateSigningCertificateChain}})&muteException={{muteException}}&asyncMdnRequireHttps={{asyncMdnRequireHttps}}&signatureVerificationRequired={{signatureVerificationRequired}}"
+        uri: "as2://server/listen?serverPortNumber={{serverPortNumber}}&requestUriPattern={{requestUriPattern}}&as2From={{as2From}}&as2To={{as2To}}&serverFqdn={{serverFqdn}}&as2MessageStructure={{as2MessageStructure}}&signingPrivateKey=RAW({{?signingPrivateKey}})&decryptingPrivateKey=RAW({{?decryptingPrivateKey}})&signingCertificateChain=RAW({{?signingCertificateChain}})&validateSigningCertificateChain=RAW({{?validateSigningCertificateChain}})&signingAlgorithm={{?signingAlgorithm}}&muteException={{muteException}}&asyncMdnRequireHttps={{asyncMdnRequireHttps}}&signatureVerificationRequired={{signatureVerificationRequired}}"
         steps:
         - step:
             id: "step-{{stepId}}"

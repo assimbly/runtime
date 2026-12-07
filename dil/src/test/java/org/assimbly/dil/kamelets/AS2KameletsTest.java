@@ -13,13 +13,34 @@ import org.apache.camel.support.ResourceHelper;
 import org.assimbly.dil.blocks.exceptions.AS2BusinessException;
 import org.assimbly.dil.blocks.processors.AS2KeyProcessor;
 import org.assimbly.dil.blocks.processors.AS2MDNProcessor;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.net.ssl.HostnameVerifier;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.math.BigInteger;
 import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.Security;
+import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -35,8 +56,45 @@ class AS2KameletsTest {
 
     private static final String EDI_MESSAGE = "UNB+UNOA:1+SENDER+RECEIVER+261203:1200+1'UNZ+0+1'";
     private static final String ERROR_TEXT = "the receiving flow failed";
+    private static final String PASSWORD = "test-password";
+    private static final String ALIAS = "sender";
+
+    @TempDir
+    static Path folder;
+
+    private static KeyPair receiverKeys;
+    private static Certificate[] senderChain;
+    private static Certificate[] receiverChain;
+    private static Certificate[] strangerChain;
+    private static String senderKeystoreUri;
+    private static String receiverCertificateUri;
 
     private DefaultCamelContext context;
+
+    @BeforeAll
+    static void createKeys() throws Exception {
+        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
+            Security.addProvider(new BouncyCastleProvider());
+        }
+        KeyPair senderKeys = newKeyPair();
+        receiverKeys = newKeyPair();
+        senderChain = new Certificate[] {selfSigned(senderKeys, "CN=Sender")};
+        receiverChain = new Certificate[] {selfSigned(receiverKeys, "CN=Receiver")};
+        strangerChain = new Certificate[] {selfSigned(newKeyPair(), "CN=Stranger")};
+
+        // The sender's keys as the as2-action step loads them, the receiver's certificate as the sender has it
+        KeyStore keystore = KeyStore.getInstance("PKCS12");
+        keystore.load(null, null);
+        keystore.setKeyEntry(ALIAS, senderKeys.getPrivate(), PASSWORD.toCharArray(), senderChain);
+        Path keystoreFile = folder.resolve("sender.p12");
+        try (OutputStream out = Files.newOutputStream(keystoreFile)) {
+            keystore.store(out, PASSWORD.toCharArray());
+        }
+        senderKeystoreUri = keystoreFile.toUri().toString();
+        Path receiverCertificate = folder.resolve("receiver.cer");
+        Files.write(receiverCertificate, receiverChain[0].getEncoded());
+        receiverCertificateUri = receiverCertificate.toUri().toString();
+    }
 
     @BeforeEach
     void createContext() throws Exception {
@@ -44,6 +102,11 @@ class AS2KameletsTest {
         context.getRegistry().bind("AS2KeyProcessor", new AS2KeyProcessor());
         context.getRegistry().bind("AS2MDNProcessor", new AS2MDNProcessor());
         context.getRegistry().bind("permissiveHostnameVerifier", (HostnameVerifier) (host, session) -> true);
+        // The receiver's keys as FlowManager binds them for the as2-source step
+        context.getRegistry().bind("receiverKey", receiverKeys.getPrivate());
+        context.getRegistry().bind("receiverChain", receiverChain);
+        context.getRegistry().bind("senderChain", senderChain);
+        context.getRegistry().bind("strangerChain", strangerChain);
         context.addRoutes(new RouteConfigurationBuilder() {
             @Override
             public void configuration() {
@@ -155,6 +218,84 @@ class AS2KameletsTest {
         assertNull(client.getConfiguration().getProxyAuthPassword());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"SIGNED", "SIGNED_ENCRYPTED", "ENCRYPTED_COMPRESSED_SIGNED"})
+    void sendsLargeSecuredMessageAndChecksTheSignedMdn(String structure) throws Exception {
+        // Many short lines: CRLFs fall on the buffer boundaries of the reader
+        String message = "UNB+UNOA:1+SENDER+RECEIVER+261203:1200+1'\r\n" + "X'\r\n".repeat(10_000) + "UNZ+0+1'";
+        int port = freePort();
+        addSource("receiver", port, "mock:received", securedSourceOptions(structure, "#senderChain"));
+        addAction("sender", "direct:send", port, securedActionOptions(structure));
+        context.start();
+        MockEndpoint received = context.getEndpoint("mock:received", MockEndpoint.class);
+        received.expectedMessageCount(1);
+
+        Exchange result = context.createProducerTemplate().request("direct:send", e -> e.getIn().setBody(message));
+
+        received.assertIsSatisfied();
+        assertEquals(message, received.getExchanges().getFirst().getIn().getBody(String.class).strip());
+        assertNull(result.getException());
+        assertTrue(result.getMessage().getHeader("AS2Disposition", String.class).endsWith("processed"),
+                result.getMessage().getHeaders().toString());
+        assertEquals(true, result.getMessage().getHeader("AS2MDN-Signed"));
+        assertEquals(true, result.getMessage().getHeader("AS2MDN-Signature-Valid"));
+    }
+
+    @Test
+    void receiverRejectsMessageSignedWithAnotherKey() throws Exception {
+        int port = freePort();
+        addSource("receiver", port, "mock:received", securedSourceOptions("SIGNED_ENCRYPTED", "#strangerChain"));
+        addAction("sender", "direct:send", port, securedActionOptions("SIGNED_ENCRYPTED"));
+        context.start();
+
+        Exchange result = context.createProducerTemplate().request("direct:send", e -> e.getIn().setBody(EDI_MESSAGE));
+
+        assertEquals(0, context.getEndpoint("mock:received", MockEndpoint.class).getReceivedCounter());
+        assertTrue(result.getMessage().getHeader("AS2Disposition", String.class).endsWith("error: authentication-failed"),
+                result.getMessage().getHeaders().toString());
+    }
+
+    @Test
+    void sendsBytes() throws Exception {
+        int port = freePort();
+        addSource("receiver", port, "mock:received", Map.of());
+        addAction("sender", "direct:send", port, Map.of());
+        context.start();
+        MockEndpoint received = context.getEndpoint("mock:received", MockEndpoint.class);
+        received.expectedMessageCount(1);
+
+        Exchange result = context.createProducerTemplate().request("direct:send",
+                e -> e.getIn().setBody(EDI_MESSAGE.getBytes(StandardCharsets.US_ASCII)));
+
+        received.assertIsSatisfied();
+        assertNull(result.getException());
+        assertEquals(EDI_MESSAGE, received.getExchanges().getFirst().getIn().getBody(String.class).strip());
+    }
+
+    /** The receiver's options as FlowManager sets them: it signs its MDNs and decrypts what is encrypted. */
+    private static Map<String, String> securedSourceOptions(String structure, String validateSigningCertificateChain) {
+        Map<String, String> options = new HashMap<>(Map.of(
+                "as2MessageStructure", structure,
+                "signingPrivateKey", "#receiverKey",
+                "signingCertificateChain", "#receiverChain",
+                "signingAlgorithm", "SHA256WITHRSA",
+                "validateSigningCertificateChain", validateSigningCertificateChain));
+        if (structure.contains("ENCRYPTED")) {
+            // A receiver with a decrypting key accepts only encrypted messages
+            options.put("decryptingPrivateKey", "#receiverKey");
+        }
+        return options;
+    }
+
+    private static Map<String, String> securedActionOptions(String structure) {
+        return Map.of(
+                "as2MessageStructure", structure,
+                "password", PASSWORD,
+                "keyAlias", ALIAS,
+                "certificateForSigning", senderKeystoreUri,
+                "certificateForEncrypt", receiverCertificateUri);
+    }
+
     private AS2BusinessException sendAndExpectError() {
         CamelExecutionException error = assertThrows(CamelExecutionException.class,
                 () -> context.createProducerTemplate().requestBody("direct:send", EDI_MESSAGE));
@@ -212,6 +353,22 @@ class AS2KameletsTest {
         TemplatedRouteBuilder builder = TemplatedRouteBuilder.builder(context, template).routeId(routeId);
         parameters.forEach(builder::parameter);
         builder.add();
+    }
+
+    private static KeyPair newKeyPair() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        return generator.generateKeyPair();
+    }
+
+    private static X509Certificate selfSigned(KeyPair keys, String name) throws Exception {
+        X500Name subject = new X500Name(name);
+        Date now = new Date();
+        JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(subject,
+                BigInteger.valueOf(System.nanoTime()), now, new Date(now.getTime() + 86_400_000L), subject,
+                keys.getPublic());
+        return new JcaX509CertificateConverter().setProvider(BouncyCastleProvider.PROVIDER_NAME)
+                .getCertificate(builder.build(new JcaContentSignerBuilder("SHA256withRSA").build(keys.getPrivate())));
     }
 
     private static int freePort() throws IOException {
