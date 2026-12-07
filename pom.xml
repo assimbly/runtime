@@ -79,10 +79,10 @@
 
         <!-- Manage the versions of test dependencies here -->
         <assertj.version>3.27.7</assertj.version>
-        <jetty.version>12.1.15</jetty.version>
+        <jetty.version>12.1.16</jetty.version>
         <json-unit-assertj.version>6.4.1</json-unit-assertj.version>
         <junit.version>6.1.3</junit.version>
-        <mongo.version>5.15.0</mongo.version>
+        <mongo.version>5.16.0</mongo.version>
         <testcontainers.version>2.0.5</testcontainers.version>
 
     </properties>
