@@ -75,8 +75,8 @@ public class AS2MDNProcessor implements Processor {
     }
 
     /**
-     * Only logs the result. Camel 4.23 verifies the signature over a re-serialised copy of the signed part
-     * instead of the bytes received, so a valid MDN can fail the check.
+     * Only logs the result: the certificate checked against is the one the step encrypts with, and a partner
+     * may sign its MDNs with another one.
      */
     private void checkSignature(Exchange exchange, MultipartSignedEntity signedEntity) {
         Certificate[] partnerCertificates = exchange.getIn().getHeader(PARTNER_CERTIFICATE_HEADER, Certificate[].class);

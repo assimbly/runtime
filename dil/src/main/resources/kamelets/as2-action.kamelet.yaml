@@ -149,7 +149,9 @@ spec:
                   - exception:
                       - "org.apache.camel.RuntimeCamelException"
                     onWhen:
-                      simple: "${exception.message} startsWith 'The AS2 partner answered with HTTP status'"
+                      expression:
+                        simple:
+                          expression: "${exception.message} startsWith 'The AS2 partner answered with HTTP status'"
                     steps:
                       - process:
                           ref: "AS2MDNProcessor"

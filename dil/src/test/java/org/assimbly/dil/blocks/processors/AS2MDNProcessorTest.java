@@ -138,7 +138,7 @@ class AS2MDNProcessorTest {
 
         processor.process(exchange);
 
-        // The check only warns for now: Camel 4.23 can reject valid signatures
+        // The check only warns: the partner may sign with another certificate than the one encrypted with
         assertMdnHeaders(exchange);
         assertEquals(false, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
     }
