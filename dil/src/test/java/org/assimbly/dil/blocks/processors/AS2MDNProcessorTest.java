@@ -20,12 +20,15 @@ import org.assimbly.dil.blocks.exceptions.AS2BusinessException;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -36,6 +39,8 @@ import java.security.KeyPairGenerator;
 import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -113,6 +118,48 @@ class AS2MDNProcessorTest {
         assertMdnHeaders(exchange);
         assertEquals(false, exchange.getIn().getHeader("AS2MDN-Signed"));
         assertNull(exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
+        // The MDN as text, for the transaction log
+        String mdn = exchange.getIn().getBody(String.class);
+        assertTrue(mdn.contains("MDN for Message-ID: <test-message@sender>"), mdn);
+        assertTrue(mdn.contains("Disposition: automatic-action/MDN-sent-automatically; processed"), mdn);
+        assertEquals(200, exchange.getIn().getHeader("AS2HTTP-Status"));
+        assertTrue(exchange.getIn().getHeader("AS2HTTP-Content-Type", String.class).startsWith("multipart/report"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "automatic-action/MDN-sent-automatically; processed/error: authentication-failed",
+            "automatic-action/MDN-sent-automatically; failed/Failure: unsupported format"})
+    void failsWhenThePartnerDidNotProcessTheMessage(String disposition) throws Exception {
+        Exchange exchange = exchangeWithDisposition("Disposition: " + disposition);
+
+        AS2BusinessException error = assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
+
+        assertTrue(error.getMessage().contains(disposition), error.getMessage());
+        // The MDN is in the body, so the transaction log shows what the partner answered
+        assertTrue(exchange.getIn().getBody(String.class).contains(disposition));
+        // The partner's disposition is kept for the flow's error handling
+        assertEquals(disposition, exchange.getIn().getHeader("AS2Disposition"));
+        assertEquals("<test-message@sender>", exchange.getIn().getHeader("AS2Original-Message-ID"));
+    }
+
+    @Test
+    void acceptsMessageProcessedWithAWarning() throws Exception {
+        String disposition = "automatic-action/MDN-sent-automatically; processed/warning: duplicate-document";
+        Exchange exchange = exchangeWithDisposition("Disposition: " + disposition);
+
+        processor.process(exchange);
+
+        assertEquals(disposition, exchange.getIn().getHeader("AS2Disposition"));
+    }
+
+    @Test
+    void failsWhenTheMdnHasNoDisposition() {
+        Exchange exchange = exchangeWithDisposition("");
+
+        AS2BusinessException error = assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
+
+        assertTrue(error.getMessage().contains("no disposition"), error.getMessage());
     }
 
     @Test
@@ -129,13 +176,14 @@ class AS2MDNProcessorTest {
     }
 
     @Test
-    void readsSignedMdnSignedWithAnotherCertificate() throws Exception {
+    void failsWhenTheMdnIsSignedWithAnotherCertificate() throws Exception {
         Exchange exchange = exchangeWithResponse(signedMdnResponse());
         exchange.getIn().setHeader(PARTNER_CERTIFICATE_HEADER, otherCertificates);
 
-        processor.process(exchange);
+        AS2BusinessException error = assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
 
-        // The check only warns for now: Camel 4.23 can reject valid signatures
+        assertTrue(error.getMessage().contains("does not match the partner's certificate"), error.getMessage());
+        // The MDN fields are still there for the flow's error handling
         assertMdnHeaders(exchange);
         assertEquals(false, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
     }
@@ -149,6 +197,42 @@ class AS2MDNProcessorTest {
         assertMdnHeaders(exchange);
         assertEquals(true, exchange.getIn().getHeader("AS2MDN-Signed"));
         assertNull(exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
+    }
+
+    @Test
+    void verifiesSignatureOverTheBytesAsReceived() throws Exception {
+        byte[] signedPart = partnerFormattedReportPart();
+        Exchange exchange = exchangeWithResponse(signedMdnResponse(signedPart, sign(signedPart)));
+        exchange.getIn().setHeader(PARTNER_CERTIFICATE_HEADER, partnerCertificates);
+
+        // Re-serialising the parsed part changes its bytes, so only a check over the received bytes passes
+        MultipartSignedEntity signedEntity = (MultipartSignedEntity) exchange.getIn().getBody();
+        ByteArrayOutputStream reserialised = new ByteArrayOutputStream();
+        signedEntity.getSignedDataEntity().writeTo(reserialised);
+        assertFalse(Arrays.equals(signedPart, reserialised.toByteArray()));
+
+        processor.process(exchange);
+
+        assertMdnHeaders(exchange);
+        assertEquals(true, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
+        // The signed part as the partner sent it, without the signature
+        assertEquals(new String(signedPart, StandardCharsets.US_ASCII), exchange.getIn().getBody(String.class));
+    }
+
+    @Test
+    void rejectsSignatureOfAChangedMdn() throws Exception {
+        byte[] signedPart = partnerFormattedReportPart();
+        byte[] signature = sign(signedPart);
+        byte[] changedPart = new String(signedPart, StandardCharsets.US_ASCII)
+                .replace("Partner AS2", "Partner AS3").getBytes(StandardCharsets.US_ASCII);
+        assertFalse(Arrays.equals(signedPart, changedPart));
+        Exchange exchange = exchangeWithResponse(signedMdnResponse(changedPart, signature));
+        exchange.getIn().setHeader(PARTNER_CERTIFICATE_HEADER, partnerCertificates);
+
+        assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
+
+        assertEquals(true, exchange.getIn().getHeader("AS2MDN-Signed"));
+        assertEquals(false, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
     }
 
     @Test
@@ -166,6 +250,10 @@ class AS2MDNProcessorTest {
         assertTrue(error.getMessage().contains("content type: text/html"), error.getMessage());
         assertTrue(error.getMessage().contains("Unknown AS2 partner"), error.getMessage());
         assertEquals("NOT-PROCESSED", exchange.getIn().getHeader("AS2Disposition"));
+        // What the partner answered instead, for the transaction log
+        assertEquals("<html><body>Unknown AS2 partner</body></html>", exchange.getIn().getBody(String.class));
+        assertEquals(403, exchange.getIn().getHeader("AS2HTTP-Status"));
+        assertEquals("text/html; charset=UTF-8", exchange.getIn().getHeader("AS2HTTP-Content-Type"));
     }
 
     @Test
@@ -176,6 +264,7 @@ class AS2MDNProcessorTest {
 
         assertTrue(error.getMessage().contains("No HTTP response is available"), error.getMessage());
         assertFalse(exchange.getIn().getHeaders().containsKey("AS2Original-Message-ID"));
+        assertFalse(exchange.getIn().getHeaders().containsKey("AS2HTTP-Status"));
     }
 
     private static void assertMdnHeaders(Exchange exchange) {
@@ -183,6 +272,17 @@ class AS2MDNProcessorTest {
         assertEquals("<test-message@sender>", exchange.getIn().getHeader("AS2Original-Message-ID"));
         assertEquals("Partner AS2", exchange.getIn().getHeader("AS2Reporting-UA"));
         assertEquals("7v7F++fQaNoxnD3U8YhRzxL8hhk=, sha-256", exchange.getIn().getHeader("AS2Received-Content-MIC"));
+    }
+
+    /** An unsigned MDN whose Disposition line is replaced, or left out when the line is empty. */
+    private Exchange exchangeWithDisposition(String dispositionLine) {
+        String body = REPORT_BODY.replace("Disposition: automatic-action/MDN-sent-automatically; processed\r\n",
+                dispositionLine.isEmpty() ? "" : dispositionLine + "\r\n");
+        try {
+            return exchangeWithResponse(response(REPORT_CONTENT_TYPE, body.getBytes(StandardCharsets.US_ASCII)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Sets the body the way AS2Producer does: the parsed response entity when it is an MDN, otherwise null. */
@@ -216,6 +316,38 @@ class AS2MDNProcessorTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         signed.writeTo(bytes);
         return response(signed.getContentType(), bytes.toByteArray());
+    }
+
+    /** The MDN report part the way a partner may format it: folded header, extra spaces. Legal MIME, not Camel's own output. */
+    private static byte[] partnerFormattedReportPart() {
+        String part = "content-type:   multipart/report;\r\n"
+                + "\treport-type=disposition-notification;\r\n"
+                + "\tboundary=\"" + REPORT_BOUNDARY + "\"\r\n"
+                + "\r\n"
+                + REPORT_BODY;
+        return part.getBytes(StandardCharsets.US_ASCII);
+    }
+
+    private static byte[] sign(byte[] content) throws Exception {
+        return SigningUtils.createSigningGenerator(AS2SignatureAlgorithm.SHA256WITHRSA, partnerCertificates,
+                partnerKeys.getPrivate()).generate(new CMSProcessableByteArray(content), false).getEncoded();
+    }
+
+    /** A multipart/signed MDN written byte by byte, so the signed part is sent exactly as given. */
+    private static BasicClassicHttpResponse signedMdnResponse(byte[] signedPart, byte[] signature) throws Exception {
+        String boundary = "signed-boundary";
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.US_ASCII));
+        bytes.write(signedPart);
+        bytes.write(("\r\n--" + boundary + "\r\n"
+                + "Content-Type: application/pkcs7-signature; name=smime.p7s\r\n"
+                + "Content-Transfer-Encoding: base64\r\n"
+                + "Content-Disposition: attachment; filename=smime.p7s\r\n"
+                + "\r\n"
+                + Base64.getMimeEncoder().encodeToString(signature) + "\r\n"
+                + "--" + boundary + "--\r\n").getBytes(StandardCharsets.US_ASCII));
+        return response("multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\""
+                + boundary + "\"", bytes.toByteArray());
     }
 
     private static BasicClassicHttpResponse response(String contentType, byte[] body) {

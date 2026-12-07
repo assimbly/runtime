@@ -1258,7 +1258,7 @@ public class FlowManager {
         }
     }
 
-    private void initializeAs2InboundSecurity(String flowId, TreeMap<String, String> properties) throws Exception {
+    void initializeAs2InboundSecurity(String flowId, TreeMap<String, String> properties) throws Exception {
 
         for (Map.Entry<String, String> entry : properties.entrySet()) {
             if (isRouteTemplate(entry, "as2-source")) {
@@ -1289,6 +1289,11 @@ public class FlowManager {
 
         if (paramElements.containsKey("options")) {
             paramElements.get("options").setAttribute("value", escapedQuery);
+        }
+
+        // Without it the server cannot sign the MDNs partners ask for
+        if (boundParams.containsKey("signingAlgorithm")) {
+            setOrCreateParameter(doc, templatedRoute, paramElements, "signingAlgorithm", boundParams.get("signingAlgorithm"));
         }
 
         for (String sec : AS2_SECURITY_PARAMS) {

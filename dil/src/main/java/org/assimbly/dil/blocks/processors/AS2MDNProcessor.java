@@ -23,6 +23,7 @@ import org.assimbly.dil.blocks.exceptions.AS2BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -35,6 +36,8 @@ import java.util.regex.Pattern;
 /**
  * Reads the MDN the partner returned for an outbound AS2 message and sets its fields as AS2* headers.
  * Handles unsigned MDNs (multipart/report) and signed MDNs (multipart/signed around a multipart/report).
+ * The body becomes the MDN as text, or what the partner answered instead, so the transaction log shows it.
+ * Fails with an {@link AS2BusinessException} when the MDN says the partner did not process the message.
  */
 public class AS2MDNProcessor implements Processor {
 
@@ -47,14 +50,20 @@ public class AS2MDNProcessor implements Processor {
 
     static final String SIGNED_HEADER = "AS2MDN-Signed";
     static final String SIGNATURE_VALID_HEADER = "AS2MDN-Signature-Valid";
+    static final String HTTP_STATUS_HEADER = "AS2HTTP-Status";
+    static final String HTTP_CONTENT_TYPE_HEADER = "AS2HTTP-Content-Type";
 
     private static final int MAX_BODY_IN_ERROR = 500;
 
     @Override
     public void process(Exchange exchange) throws Exception {
         Object body = exchange.getIn().getBody();
+        HttpResponse response = response(exchange);
+        setHttpHeaders(exchange, response);
 
+        // The body is set before the checks, so the transaction log shows the MDN also when a check fails
         if (body instanceof MultipartSignedEntity signedEntity) {
+            exchange.getIn().setBody(signedPartText(signedEntity));
             MimeEntity signedPart = signedEntity.getSignedDataEntity();
             if (!(signedPart instanceof DispositionNotificationMultipartReportEntity reportEntity)) {
                 fail(exchange, "The partner returned a signed message that is not an MDN: the signed part is "
@@ -63,22 +72,59 @@ public class AS2MDNProcessor implements Processor {
             }
             log.debug("Received a signed MDN");
             exchange.getIn().setHeader(SIGNED_HEADER, true);
+            // The MDN fields are read first, so the flow's error handling has them whichever check fails
+            readMdnHeaders(exchange, reportEntity);
             checkSignature(exchange, signedEntity);
-            processMdnReportBody(exchange, reportEntity);
+            checkDisposition(exchange);
         } else if (body instanceof DispositionNotificationMultipartReportEntity reportEntity) {
             log.debug("Received an unsigned MDN");
+            exchange.getIn().setBody(text(reportEntity));
             exchange.getIn().setHeader(SIGNED_HEADER, false);
-            processMdnReportBody(exchange, reportEntity);
+            readMdnHeaders(exchange, reportEntity);
+            checkDisposition(exchange);
         } else {
-            fail(exchange, "The partner did not return an MDN. " + describeResponse(exchange));
+            String answer = response instanceof ClassicHttpResponse classicResponse
+                    ? readText(classicResponse.getEntity()) : null;
+            if (answer != null) {
+                exchange.getIn().setBody(answer);
+            }
+            fail(exchange, "The partner did not return an MDN. " + describeResponse(response, answer));
         }
     }
 
+    private static HttpResponse response(Exchange exchange) {
+        HttpCoreContext context = exchange.getProperty(AS2Constants.AS2_INTERCHANGE, HttpCoreContext.class);
+        return context == null ? null : context.getResponse();
+    }
+
+    private static void setHttpHeaders(Exchange exchange, HttpResponse response) {
+        if (response == null) {
+            return;
+        }
+        exchange.getIn().setHeader(HTTP_STATUS_HEADER, response.getCode());
+        Header contentType = response.getFirstHeader("Content-Type");
+        if (contentType != null) {
+            exchange.getIn().setHeader(HTTP_CONTENT_TYPE_HEADER, contentType.getValue());
+        }
+    }
+
+    /** The signed part as the partner sent it: the MDN report, without the signature. */
+    private static String signedPartText(MultipartSignedEntity signedEntity) throws IOException {
+        byte[] signedContent = signedEntity.getSignedDataContent();
+        return signedContent == null ? null : new String(signedContent, StandardCharsets.UTF_8);
+    }
+
+    private static String text(HttpEntity entity) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        entity.writeTo(out);
+        return out.toString(StandardCharsets.UTF_8);
+    }
+
     /**
-     * Only logs the result. Camel 4.23 verifies the signature over a re-serialised copy of the signed part
-     * instead of the bytes received, so a valid MDN can fail the check.
+     * Checks the signature against the partner's certificate, which the step has when it encrypts. Without it
+     * the MDN is accepted unchecked, as the partner's signature cannot be verified.
      */
-    private void checkSignature(Exchange exchange, MultipartSignedEntity signedEntity) {
+    private void checkSignature(Exchange exchange, MultipartSignedEntity signedEntity) throws AS2BusinessException {
         Certificate[] partnerCertificates = exchange.getIn().getHeader(PARTNER_CERTIFICATE_HEADER, Certificate[].class);
         if (partnerCertificates == null || partnerCertificates.length == 0) {
             log.debug("No partner certificate on the step, so the MDN signature is not checked");
@@ -86,14 +132,13 @@ public class AS2MDNProcessor implements Processor {
         }
         boolean valid = SigningUtils.isValid(signedEntity, partnerCertificates);
         exchange.getIn().setHeader(SIGNATURE_VALID_HEADER, valid);
-        if (valid) {
-            log.debug("MDN signature is valid");
-        } else {
-            log.warn("MDN signature could not be verified with the partner's certificate");
+        if (!valid) {
+            throw failed("The signature of the partner's MDN does not match the partner's certificate");
         }
+        log.debug("MDN signature is valid");
     }
 
-    private void processMdnReportBody(
+    private void readMdnHeaders(
             Exchange exchange,
             DispositionNotificationMultipartReportEntity reportEntity)
             throws IOException, MessagingException {
@@ -121,15 +166,34 @@ public class AS2MDNProcessor implements Processor {
         } else {
             log.warn("MDN has no disposition notification part");
         }
+    }
 
+    private void checkDisposition(Exchange exchange) throws AS2BusinessException {
         String disposition = exchange.getIn().getHeader("AS2Disposition", String.class);
         log.debug("MDN disposition: {}, original message id: {}, MIC: {}",
                 disposition,
                 exchange.getIn().getHeader("AS2Original-Message-ID"),
                 exchange.getIn().getHeader("AS2Received-Content-MIC"));
-        if (disposition == null || !disposition.trim().toLowerCase(Locale.ROOT).endsWith("processed")) {
-            log.warn("MDN disposition is not processed: {}", disposition);
+        // The partner's disposition stays in the AS2Disposition header for the flow's error handling
+        if (disposition == null) {
+            throw failed("The partner's MDN has no disposition");
         }
+        String type = dispositionType(disposition);
+        if (type.startsWith("processed/warning")) {
+            log.warn("The partner processed the message with a warning: {}", disposition);
+        } else if (!type.equals("processed")) {
+            throw failed("The partner did not process the message: " + disposition);
+        }
+    }
+
+    /** The part after "action-mode/sending-mode;", such as processed, processed/error: ... or failed/failure: ... */
+    private static String dispositionType(String disposition) {
+        return disposition.substring(disposition.indexOf(';') + 1).trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static AS2BusinessException failed(String message) {
+        log.warn(message);
+        return new AS2BusinessException(message);
     }
 
     private void setMdnHeader(Exchange exchange, String mdnText) {
@@ -156,10 +220,8 @@ public class AS2MDNProcessor implements Processor {
         throw new AS2BusinessException(message);
     }
 
-    /** The HTTP status, content type and start of the body the partner answered with. */
-    private String describeResponse(Exchange exchange) {
-        HttpCoreContext context = exchange.getProperty(AS2Constants.AS2_INTERCHANGE, HttpCoreContext.class);
-        HttpResponse response = context == null ? null : context.getResponse();
+    /** The HTTP status, content type and start of the text the partner answered with. */
+    private String describeResponse(HttpResponse response, String text) {
         if (response == null) {
             return "No HTTP response is available.";
         }
@@ -172,14 +234,9 @@ public class AS2MDNProcessor implements Processor {
         Header contentType = response.getFirstHeader("Content-Type");
         description.append(", content type: ").append(contentType == null ? "none" : contentType.getValue());
 
-        if (response instanceof ClassicHttpResponse classicResponse) {
-            String text = readText(classicResponse.getEntity());
-            if (text != null && !text.isBlank()) {
-                if (text.length() > MAX_BODY_IN_ERROR) {
-                    text = text.substring(0, MAX_BODY_IN_ERROR) + "...";
-                }
-                description.append(", body: ").append(text.strip());
-            }
+        if (text != null && !text.isBlank()) {
+            String start = text.length() > MAX_BODY_IN_ERROR ? text.substring(0, MAX_BODY_IN_ERROR) + "..." : text;
+            description.append(", body: ").append(start.strip());
         }
         return description.toString();
     }
