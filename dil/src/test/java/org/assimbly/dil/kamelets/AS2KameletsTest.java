@@ -63,6 +63,9 @@ class AS2KameletsTest {
     static Path folder;
 
     private static KeyPair receiverKeys;
+    private static KeyPair secondReceiverKeys;
+    private static Certificate[] secondReceiverChain;
+    private static String secondReceiverCertificateUri;
     private static Certificate[] senderChain;
     private static Certificate[] receiverChain;
     private static Certificate[] strangerChain;
@@ -81,6 +84,8 @@ class AS2KameletsTest {
         senderChain = new Certificate[] {selfSigned(senderKeys, "CN=Sender")};
         receiverChain = new Certificate[] {selfSigned(receiverKeys, "CN=Receiver")};
         strangerChain = new Certificate[] {selfSigned(newKeyPair(), "CN=Stranger")};
+        secondReceiverKeys = newKeyPair();
+        secondReceiverChain = new Certificate[] {selfSigned(secondReceiverKeys, "CN=Second receiver")};
 
         // The sender's keys as the as2-action step loads them, the receiver's certificate as the sender has it
         KeyStore keystore = KeyStore.getInstance("PKCS12");
@@ -94,6 +99,9 @@ class AS2KameletsTest {
         Path receiverCertificate = folder.resolve("receiver.cer");
         Files.write(receiverCertificate, receiverChain[0].getEncoded());
         receiverCertificateUri = receiverCertificate.toUri().toString();
+        Path secondReceiverCertificate = folder.resolve("second-receiver.cer");
+        Files.write(secondReceiverCertificate, secondReceiverChain[0].getEncoded());
+        secondReceiverCertificateUri = secondReceiverCertificate.toUri().toString();
     }
 
     @BeforeEach
@@ -107,6 +115,8 @@ class AS2KameletsTest {
         context.getRegistry().bind("receiverChain", receiverChain);
         context.getRegistry().bind("senderChain", senderChain);
         context.getRegistry().bind("strangerChain", strangerChain);
+        context.getRegistry().bind("secondReceiverKey", secondReceiverKeys.getPrivate());
+        context.getRegistry().bind("secondReceiverChain", secondReceiverChain);
         context.addRoutes(new RouteConfigurationBuilder() {
             @Override
             public void configuration() {
@@ -276,27 +286,86 @@ class AS2KameletsTest {
     }
 
     /** The receiver's options as FlowManager sets them: it signs its MDNs and decrypts what is encrypted. */
+    @Test
+    void sendsAgainAfterThePartnerClosedTheConnection() throws Exception {
+        try (ClosingAS2Partner partner = new ClosingAS2Partner()) {
+            addAction("sender", "direct:send", partner.port(), Map.of());
+            context.start();
+
+            for (int send = 1; send <= 2; send++) {
+                Exchange result = context.createProducerTemplate()
+                        .request("direct:send", e -> e.getIn().setBody(EDI_MESSAGE));
+
+                // Camel 4.23 reused the closed connection, so the second send failed
+                assertNull(result.getException(), "send " + send);
+                assertTrue(result.getMessage().getHeader("AS2Disposition", String.class).endsWith("processed"));
+            }
+        }
+    }
+
+    @Test
+    void sourcesSharingAPortUseTheirOwnKeys() throws Exception {
+        int port = freePort();
+        addSecuredReceiver("receiver", port, "/first", "mock:first");
+        addSecuredReceiver("secondReceiver", port, "/second", "mock:second");
+        addSecuredSender("firstSender", "direct:first", port, "/first", receiverCertificateUri);
+        addSecuredSender("secondSender", "direct:second", port, "/second", secondReceiverCertificateUri);
+        context.start();
+
+        for (String receiver : new String[] {"first", "second"}) {
+            Exchange result = context.createProducerTemplate()
+                    .request("direct:" + receiver, e -> e.getIn().setBody(EDI_MESSAGE));
+
+            // Each receiver decrypts with its own key and signs its MDN with it
+            assertNull(result.getException(), receiver);
+            assertEquals(true, result.getMessage().getHeader("AS2MDN-Signature-Valid"), receiver);
+            assertEquals(1, context.getEndpoint("mock:" + receiver, MockEndpoint.class).getReceivedCounter(), receiver);
+        }
+    }
+
+    private void addSecuredReceiver(String receiver, int port, String path, String out) {
+        Map<String, String> options = new HashMap<>(securedSourceOptions("SIGNED_ENCRYPTED", "#senderChain", receiver));
+        options.put("requestUriPattern", path);
+        addSource(receiver, port, out, options);
+    }
+
+    private void addSecuredSender(String routeId, String in, int port, String path, String receiverCertificate) {
+        Map<String, String> options = new HashMap<>(securedActionOptions("SIGNED_ENCRYPTED", receiverCertificate));
+        options.put("requestUri", path);
+        addAction(routeId, in, port, options);
+    }
+
     private static Map<String, String> securedSourceOptions(String structure, String validateSigningCertificateChain) {
+        return securedSourceOptions(structure, validateSigningCertificateChain, "receiver");
+    }
+
+    /** With the keys bound as {@code <receiver>Key} and {@code <receiver>Chain}. */
+    private static Map<String, String> securedSourceOptions(
+            String structure, String validateSigningCertificateChain, String receiver) {
         Map<String, String> options = new HashMap<>(Map.of(
                 "as2MessageStructure", structure,
-                "signingPrivateKey", "#receiverKey",
-                "signingCertificateChain", "#receiverChain",
+                "signingPrivateKey", "#" + receiver + "Key",
+                "signingCertificateChain", "#" + receiver + "Chain",
                 "signingAlgorithm", "SHA256WITHRSA",
                 "validateSigningCertificateChain", validateSigningCertificateChain));
         if (structure.contains("ENCRYPTED")) {
             // A receiver with a decrypting key accepts only encrypted messages
-            options.put("decryptingPrivateKey", "#receiverKey");
+            options.put("decryptingPrivateKey", "#" + receiver + "Key");
         }
         return options;
     }
 
     private static Map<String, String> securedActionOptions(String structure) {
+        return securedActionOptions(structure, receiverCertificateUri);
+    }
+
+    private static Map<String, String> securedActionOptions(String structure, String receiverCertificate) {
         return Map.of(
                 "as2MessageStructure", structure,
                 "password", PASSWORD,
                 "keyAlias", ALIAS,
                 "certificateForSigning", senderKeystoreUri,
-                "certificateForEncrypt", receiverCertificateUri);
+                "certificateForEncrypt", receiverCertificate);
     }
 
     private AS2BusinessException sendAndExpectError() {
