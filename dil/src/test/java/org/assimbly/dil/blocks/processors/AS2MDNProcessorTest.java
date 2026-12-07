@@ -118,6 +118,12 @@ class AS2MDNProcessorTest {
         assertMdnHeaders(exchange);
         assertEquals(false, exchange.getIn().getHeader("AS2MDN-Signed"));
         assertNull(exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
+        // The MDN as text, for the transaction log
+        String mdn = exchange.getIn().getBody(String.class);
+        assertTrue(mdn.contains("MDN for Message-ID: <test-message@sender>"), mdn);
+        assertTrue(mdn.contains("Disposition: automatic-action/MDN-sent-automatically; processed"), mdn);
+        assertEquals(200, exchange.getIn().getHeader("AS2HTTP-Status"));
+        assertTrue(exchange.getIn().getHeader("AS2HTTP-Content-Type", String.class).startsWith("multipart/report"));
     }
 
     @ParameterizedTest
@@ -130,6 +136,8 @@ class AS2MDNProcessorTest {
         AS2BusinessException error = assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
 
         assertTrue(error.getMessage().contains(disposition), error.getMessage());
+        // The MDN is in the body, so the transaction log shows what the partner answered
+        assertTrue(exchange.getIn().getBody(String.class).contains(disposition));
         // The partner's disposition is kept for the flow's error handling
         assertEquals(disposition, exchange.getIn().getHeader("AS2Disposition"));
         assertEquals("<test-message@sender>", exchange.getIn().getHeader("AS2Original-Message-ID"));
@@ -207,6 +215,8 @@ class AS2MDNProcessorTest {
 
         assertMdnHeaders(exchange);
         assertEquals(true, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
+        // The signed part as the partner sent it, without the signature
+        assertEquals(new String(signedPart, StandardCharsets.US_ASCII), exchange.getIn().getBody(String.class));
     }
 
     @Test
@@ -240,6 +250,10 @@ class AS2MDNProcessorTest {
         assertTrue(error.getMessage().contains("content type: text/html"), error.getMessage());
         assertTrue(error.getMessage().contains("Unknown AS2 partner"), error.getMessage());
         assertEquals("NOT-PROCESSED", exchange.getIn().getHeader("AS2Disposition"));
+        // What the partner answered instead, for the transaction log
+        assertEquals("<html><body>Unknown AS2 partner</body></html>", exchange.getIn().getBody(String.class));
+        assertEquals(403, exchange.getIn().getHeader("AS2HTTP-Status"));
+        assertEquals("text/html; charset=UTF-8", exchange.getIn().getHeader("AS2HTTP-Content-Type"));
     }
 
     @Test
@@ -250,6 +264,7 @@ class AS2MDNProcessorTest {
 
         assertTrue(error.getMessage().contains("No HTTP response is available"), error.getMessage());
         assertFalse(exchange.getIn().getHeaders().containsKey("AS2Original-Message-ID"));
+        assertFalse(exchange.getIn().getHeaders().containsKey("AS2HTTP-Status"));
     }
 
     private static void assertMdnHeaders(Exchange exchange) {

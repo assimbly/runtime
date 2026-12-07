@@ -157,6 +157,10 @@ class AS2KameletsTest {
         assertTrue(result.getMessage().getHeader("AS2Disposition", String.class).endsWith("processed"),
                 result.getMessage().getHeaders().toString());
         assertEquals(false, result.getMessage().getHeader("AS2MDN-Signed"));
+        // The step's response is the MDN as text, which the transaction log shows
+        String mdn = result.getMessage().getBody(String.class);
+        assertTrue(mdn.contains("Original-Message-ID:") && mdn.contains("Disposition:"), mdn);
+        assertEquals(200, result.getMessage().getHeader("AS2HTTP-Status"));
     }
 
     @Test
@@ -264,6 +268,8 @@ class AS2KameletsTest {
         // The sender's step fails with the partner's disposition
         AS2BusinessException error = assertInstanceOf(AS2BusinessException.class, result.getException());
         assertTrue(error.getMessage().endsWith("error: authentication-failed"), error.getMessage());
+        String mdn = result.getMessage().getBody(String.class);
+        assertTrue(mdn.contains("error: authentication-failed"), mdn);
         assertTrue(result.getMessage().getHeader("AS2Disposition", String.class).endsWith("error: authentication-failed"),
                 result.getMessage().getHeaders().toString());
     }
