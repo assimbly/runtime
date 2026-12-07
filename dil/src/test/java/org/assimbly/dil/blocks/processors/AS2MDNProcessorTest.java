@@ -27,6 +27,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -118,6 +120,40 @@ class AS2MDNProcessorTest {
         assertNull(exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "automatic-action/MDN-sent-automatically; processed/error: authentication-failed",
+            "automatic-action/MDN-sent-automatically; failed/Failure: unsupported format"})
+    void failsWhenThePartnerDidNotProcessTheMessage(String disposition) throws Exception {
+        Exchange exchange = exchangeWithDisposition("Disposition: " + disposition);
+
+        AS2BusinessException error = assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
+
+        assertTrue(error.getMessage().contains(disposition), error.getMessage());
+        // The partner's disposition is kept for the flow's error handling
+        assertEquals(disposition, exchange.getIn().getHeader("AS2Disposition"));
+        assertEquals("<test-message@sender>", exchange.getIn().getHeader("AS2Original-Message-ID"));
+    }
+
+    @Test
+    void acceptsMessageProcessedWithAWarning() throws Exception {
+        String disposition = "automatic-action/MDN-sent-automatically; processed/warning: duplicate-document";
+        Exchange exchange = exchangeWithDisposition("Disposition: " + disposition);
+
+        processor.process(exchange);
+
+        assertEquals(disposition, exchange.getIn().getHeader("AS2Disposition"));
+    }
+
+    @Test
+    void failsWhenTheMdnHasNoDisposition() {
+        Exchange exchange = exchangeWithDisposition("");
+
+        AS2BusinessException error = assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
+
+        assertTrue(error.getMessage().contains("no disposition"), error.getMessage());
+    }
+
     @Test
     void readsSignedMdnAndChecksItsSignature() throws Exception {
         Exchange exchange = exchangeWithResponse(signedMdnResponse());
@@ -132,13 +168,14 @@ class AS2MDNProcessorTest {
     }
 
     @Test
-    void readsSignedMdnSignedWithAnotherCertificate() throws Exception {
+    void failsWhenTheMdnIsSignedWithAnotherCertificate() throws Exception {
         Exchange exchange = exchangeWithResponse(signedMdnResponse());
         exchange.getIn().setHeader(PARTNER_CERTIFICATE_HEADER, otherCertificates);
 
-        processor.process(exchange);
+        AS2BusinessException error = assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
 
-        // The check only warns: the partner may sign with another certificate than the one encrypted with
+        assertTrue(error.getMessage().contains("does not match the partner's certificate"), error.getMessage());
+        // The MDN fields are still there for the flow's error handling
         assertMdnHeaders(exchange);
         assertEquals(false, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
     }
@@ -182,7 +219,7 @@ class AS2MDNProcessorTest {
         Exchange exchange = exchangeWithResponse(signedMdnResponse(changedPart, signature));
         exchange.getIn().setHeader(PARTNER_CERTIFICATE_HEADER, partnerCertificates);
 
-        processor.process(exchange);
+        assertThrows(AS2BusinessException.class, () -> processor.process(exchange));
 
         assertEquals(true, exchange.getIn().getHeader("AS2MDN-Signed"));
         assertEquals(false, exchange.getIn().getHeader("AS2MDN-Signature-Valid"));
@@ -220,6 +257,17 @@ class AS2MDNProcessorTest {
         assertEquals("<test-message@sender>", exchange.getIn().getHeader("AS2Original-Message-ID"));
         assertEquals("Partner AS2", exchange.getIn().getHeader("AS2Reporting-UA"));
         assertEquals("7v7F++fQaNoxnD3U8YhRzxL8hhk=, sha-256", exchange.getIn().getHeader("AS2Received-Content-MIC"));
+    }
+
+    /** An unsigned MDN whose Disposition line is replaced, or left out when the line is empty. */
+    private Exchange exchangeWithDisposition(String dispositionLine) {
+        String body = REPORT_BODY.replace("Disposition: automatic-action/MDN-sent-automatically; processed\r\n",
+                dispositionLine.isEmpty() ? "" : dispositionLine + "\r\n");
+        try {
+            return exchangeWithResponse(response(REPORT_CONTENT_TYPE, body.getBytes(StandardCharsets.US_ASCII)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Sets the body the way AS2Producer does: the parsed response entity when it is an MDN, otherwise null. */

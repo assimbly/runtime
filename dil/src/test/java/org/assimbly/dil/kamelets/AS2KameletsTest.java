@@ -251,6 +251,9 @@ class AS2KameletsTest {
         Exchange result = context.createProducerTemplate().request("direct:send", e -> e.getIn().setBody(EDI_MESSAGE));
 
         assertEquals(0, context.getEndpoint("mock:received", MockEndpoint.class).getReceivedCounter());
+        // The sender's step fails with the partner's disposition
+        AS2BusinessException error = assertInstanceOf(AS2BusinessException.class, result.getException());
+        assertTrue(error.getMessage().endsWith("error: authentication-failed"), error.getMessage());
         assertTrue(result.getMessage().getHeader("AS2Disposition", String.class).endsWith("error: authentication-failed"),
                 result.getMessage().getHeaders().toString());
     }

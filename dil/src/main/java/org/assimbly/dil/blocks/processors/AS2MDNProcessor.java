@@ -35,6 +35,7 @@ import java.util.regex.Pattern;
 /**
  * Reads the MDN the partner returned for an outbound AS2 message and sets its fields as AS2* headers.
  * Handles unsigned MDNs (multipart/report) and signed MDNs (multipart/signed around a multipart/report).
+ * Fails with an {@link AS2BusinessException} when the MDN says the partner did not process the message.
  */
 public class AS2MDNProcessor implements Processor {
 
@@ -63,22 +64,25 @@ public class AS2MDNProcessor implements Processor {
             }
             log.debug("Received a signed MDN");
             exchange.getIn().setHeader(SIGNED_HEADER, true);
+            // The MDN fields are read first, so the flow's error handling has them whichever check fails
+            readMdnHeaders(exchange, reportEntity);
             checkSignature(exchange, signedEntity);
-            processMdnReportBody(exchange, reportEntity);
+            checkDisposition(exchange);
         } else if (body instanceof DispositionNotificationMultipartReportEntity reportEntity) {
             log.debug("Received an unsigned MDN");
             exchange.getIn().setHeader(SIGNED_HEADER, false);
-            processMdnReportBody(exchange, reportEntity);
+            readMdnHeaders(exchange, reportEntity);
+            checkDisposition(exchange);
         } else {
             fail(exchange, "The partner did not return an MDN. " + describeResponse(exchange));
         }
     }
 
     /**
-     * Only logs the result: the certificate checked against is the one the step encrypts with, and a partner
-     * may sign its MDNs with another one.
+     * Checks the signature against the partner's certificate, which the step has when it encrypts. Without it
+     * the MDN is accepted unchecked, as the partner's signature cannot be verified.
      */
-    private void checkSignature(Exchange exchange, MultipartSignedEntity signedEntity) {
+    private void checkSignature(Exchange exchange, MultipartSignedEntity signedEntity) throws AS2BusinessException {
         Certificate[] partnerCertificates = exchange.getIn().getHeader(PARTNER_CERTIFICATE_HEADER, Certificate[].class);
         if (partnerCertificates == null || partnerCertificates.length == 0) {
             log.debug("No partner certificate on the step, so the MDN signature is not checked");
@@ -86,14 +90,13 @@ public class AS2MDNProcessor implements Processor {
         }
         boolean valid = SigningUtils.isValid(signedEntity, partnerCertificates);
         exchange.getIn().setHeader(SIGNATURE_VALID_HEADER, valid);
-        if (valid) {
-            log.debug("MDN signature is valid");
-        } else {
-            log.warn("MDN signature could not be verified with the partner's certificate");
+        if (!valid) {
+            throw failed("The signature of the partner's MDN does not match the partner's certificate");
         }
+        log.debug("MDN signature is valid");
     }
 
-    private void processMdnReportBody(
+    private void readMdnHeaders(
             Exchange exchange,
             DispositionNotificationMultipartReportEntity reportEntity)
             throws IOException, MessagingException {
@@ -121,15 +124,34 @@ public class AS2MDNProcessor implements Processor {
         } else {
             log.warn("MDN has no disposition notification part");
         }
+    }
 
+    private void checkDisposition(Exchange exchange) throws AS2BusinessException {
         String disposition = exchange.getIn().getHeader("AS2Disposition", String.class);
         log.debug("MDN disposition: {}, original message id: {}, MIC: {}",
                 disposition,
                 exchange.getIn().getHeader("AS2Original-Message-ID"),
                 exchange.getIn().getHeader("AS2Received-Content-MIC"));
-        if (disposition == null || !disposition.trim().toLowerCase(Locale.ROOT).endsWith("processed")) {
-            log.warn("MDN disposition is not processed: {}", disposition);
+        // The partner's disposition stays in the AS2Disposition header for the flow's error handling
+        if (disposition == null) {
+            throw failed("The partner's MDN has no disposition");
         }
+        String type = dispositionType(disposition);
+        if (type.startsWith("processed/warning")) {
+            log.warn("The partner processed the message with a warning: {}", disposition);
+        } else if (!type.equals("processed")) {
+            throw failed("The partner did not process the message: " + disposition);
+        }
+    }
+
+    /** The part after "action-mode/sending-mode;", such as processed, processed/error: ... or failed/failure: ... */
+    private static String dispositionType(String disposition) {
+        return disposition.substring(disposition.indexOf(';') + 1).trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static AS2BusinessException failed(String message) {
+        log.warn(message);
+        return new AS2BusinessException(message);
     }
 
     private void setMdnHeader(Exchange exchange, String mdnText) {
