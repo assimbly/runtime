@@ -44,6 +44,7 @@ jobs:
           names: |
             org.assimbly.activemq-base
             org.assimbly.broker
+            org.assimbly.broker-mcp
             org.assimbly.broker-rest
             org.assimbly.camel-base
             org.assimbly.camel-components
@@ -52,6 +53,7 @@ jobs:
             org.assimbly.database-drivers
             org.assimbly.dil
             org.assimbly.integration
+            org.assimbly.integration-mcp
             org.assimbly.integration-rest
             org.assimbly.runtime
             org.assimbly.spring-base

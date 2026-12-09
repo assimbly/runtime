@@ -12,6 +12,7 @@ import org.assimbly.integration.impl.CamelIntegration;
 import org.assimbly.util.rest.ResponseUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
@@ -30,10 +31,15 @@ public class IntegrationRuntime {
 
     protected Logger log = LoggerFactory.getLogger(getClass());
 
-    private final Integration integration = new CamelIntegration(true);
+    private final Integration integration;
+
+    @Autowired
+    public IntegrationRuntime(Integration integration) {
+        this.integration = integration;
+    }
 
     public IntegrationRuntime() throws Exception {
-        // Empty constructor needed because of Exception.
+        this(new CamelIntegration(true));
     }
 
     /**

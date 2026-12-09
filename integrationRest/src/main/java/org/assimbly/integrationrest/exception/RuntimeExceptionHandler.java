@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.NativeWebRequest;
 
-@ControllerAdvice
+@ControllerAdvice(basePackages = "org.assimbly.integrationrest")
 public class RuntimeExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(RuntimeExceptionHandler.class);

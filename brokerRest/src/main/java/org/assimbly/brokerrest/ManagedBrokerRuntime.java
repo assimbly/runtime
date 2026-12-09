@@ -1,11 +1,10 @@
 package org.assimbly.brokerrest;
 
 import org.assimbly.broker.Broker;
-import org.assimbly.broker.impl.Artemis;
-import org.assimbly.broker.impl.ActiveMQ;
-import org.assimbly.docconverter.DocConverter;
+import org.assimbly.broker.BrokerManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -14,8 +13,18 @@ import java.util.Map;
 public class ManagedBrokerRuntime {
 
 	protected Logger log = LoggerFactory.getLogger(getClass());
-    private final Broker activemq = new ActiveMQ();
-	private final Broker artemis = new Artemis();
+    private final Broker activemq;
+	private final Broker artemis;
+
+    @Autowired
+    public ManagedBrokerRuntime(BrokerManager brokerManager) {
+        this.activemq = brokerManager.getActiveMQ();
+        this.artemis = brokerManager.getArtemis();
+    }
+
+    public ManagedBrokerRuntime() {
+        this(new BrokerManager());
+    }
 
 
     //Broker configuration
@@ -32,72 +41,17 @@ public class ManagedBrokerRuntime {
     //Broker manage
     // Start, stop and restart of one broker run one at a time, so two requests can't both start it
     public String start(String brokerType, String brokerConfigurationType) throws Exception {
-
-        Broker broker = getBroker(brokerType);
-
-        synchronized (broker) {
-            String status = broker.status();
-            log.info("Current ActiveMQ broker status: {} (type={},configurationtype={})", status, brokerType, brokerConfigurationType);
-
-            if(status.equals("stopped")) {
-                log.info("Starting ActiveMQ {} broker", brokerType);
-                if (brokerConfigurationType.equals("file")) {
-                    status = broker.start();
-                }else if (brokerConfigurationType.equals("embedded")) {
-                    status = broker.startEmbedded();
-                }else{
-                    throw new IllegalArgumentException("Unknown brokerConfigurationType: valid values are file or embedded");
-                }
-
-                log.info("ActiveMQ {} broker {}", brokerType, status);
-
-            }
-
-            return status;
-        }
-
+        return BrokerManager.start(getBroker(brokerType), brokerType, brokerConfigurationType);
     }
 
 
     public String restart(String brokerType, String brokerConfigurationType) throws Exception {
-
-        Broker broker = getBroker(brokerType);
-
-        synchronized (broker) {
-            String status = broker.status();
-
-            if(status.startsWith("started")) {
-                log.info("Restarting ActiveMQ broker");
-                if (brokerConfigurationType.equals("file")) {
-                    status = broker.restart();
-                }else if (brokerConfigurationType.equals("embedded")) {
-                    status = broker.restartEmbedded();
-                }else{
-                    throw new IllegalArgumentException("Unknown brokerConfigurationType: valid values are file or embedded");
-                }
-                log.info("Restarted ActiveMQ broker");
-            }
-
-            return status;
-        }
+        return BrokerManager.restart(getBroker(brokerType), brokerConfigurationType);
     }
 
 
     public String stop(String brokerType) throws Exception {
-
-        Broker broker = getBroker(brokerType);
-
-        synchronized (broker) {
-            String status = broker.status();
-
-            if(status.startsWith("started")) {
-                 log.info("Stopping ActiveMQ broker");
-                 status = broker.stop();
-            }
-
-            return status;
-        }
-
+        return BrokerManager.stop(getBroker(brokerType));
     }
 
     public String getStatus(String brokerType) throws Exception {
@@ -256,7 +210,7 @@ public class ManagedBrokerRuntime {
 
     //private methods
     private String inMediaType(String json, String mediaType) {
-        return mediaType.equalsIgnoreCase("application/xml") ? DocConverter.jsonToXml(json) : json;
+        return BrokerManager.inMediaType(json, mediaType);
     }
 
 	private Broker getBroker(String brokerType) {

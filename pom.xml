@@ -19,8 +19,10 @@
         <module>dil</module>
         <module>broker</module>
         <module>brokerRest</module>
+        <module>brokerMcp</module>
         <module>integration</module>
         <module>integrationRest</module>
+        <module>integrationMcp</module>
     </modules>
 
     <properties>
@@ -130,6 +132,13 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
                 <version>${spring-boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
