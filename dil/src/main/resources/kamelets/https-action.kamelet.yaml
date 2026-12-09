@@ -39,7 +39,7 @@ spec:
         type: "string"
       sslContextParameters:
         title: "SSLContextParameters"
-        description: "SSLContextParameters (reference to the keystore)"
+        description: "Which certificates are trusted: sslContext (Java cacerts and the Assimbly truststore), truststore (only the Assimbly truststore) or cacerts (only Java cacerts)"
         type: "string"
         default: "sslContext"
       customUserAgent:

@@ -110,6 +110,16 @@ public class SSLConfiguration {
 		return sslContextParameters;
 	}
 
+	//For outbound calls that should only trust the JDK's default CAs (cacerts), not the outbound truststore
+	public SSLContextParameters createDefaultCasSSLContextParameters(String keystorePath, String keystorePassword)  {
+
+		//Without trust managers the SSL context falls back to the default truststore of the JDK
+		SSLContextParameters sslContextParameters = new SSLContextParameters();
+		sslContextParameters.setKeyManagers(new ReloadingKeyManagersParameters(keystorePath, keystorePassword));
+
+		return sslContextParameters;
+	}
+
 	//This method assumes an empty server-identity.p12 is available as resource on the classpath
 	//Returns true when the keystore was created
 	public boolean createKeystore(String keystorePath){

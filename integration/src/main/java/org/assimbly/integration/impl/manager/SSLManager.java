@@ -63,6 +63,9 @@ public class SSLManager {
         //SSL Context for flows that only trust the outbound truststore (step option sslContextParameters=strictOutbound)
         registerStrictOutboundSSLContext(registry, sslConfiguration, securityPath);
 
+        //SSL Context for flows that only trust the JDK's default CAs (step option sslContextParameters=cacerts)
+        registerDefaultCasSSLContext(registry, sslConfiguration, securityPath);
+
         //Register the sslConfiguration globally
         sslConfiguration.setUseGlobalSslContextParameters(context, SSL_COMPONENTS);
 
@@ -115,12 +118,23 @@ public class SSLManager {
 
         String outboundTrustPath = securityPath.resolve(OUTBOUND_TRUSTSTORE_FILE).toString();
 
-        registry.bind("strictOutbound", sslConfiguration.createStrictOutboundSSLContextParameters(
+        SSLContextParameters strictOutbound = sslConfiguration.createStrictOutboundSSLContextParameters(
                 serverIdentityPath,
                 getKeystorePassword(),
                 outboundTrustPath,
                 getKeystorePassword()
-        ));
+        );
+
+        registry.bind("strictOutbound", strictOutbound);
+        //Same context under the name of the store it trusts
+        registry.bind("truststore", strictOutbound);
+    }
+
+    private void registerDefaultCasSSLContext(SimpleRegistry registry, SSLConfiguration sslConfiguration, Path securityPath) {
+
+        String serverIdentityPath = securityPath.resolve(SERVER_IDENTITY_FILE).toString();
+
+        registry.bind("cacerts", sslConfiguration.createDefaultCasSSLContextParameters(serverIdentityPath, getKeystorePassword()));
     }
 
     private void registerMutualSSLContext(String contextId, SimpleRegistry registry, SSLConfiguration sslConfiguration, Path securityPath, String keystoreResource, String keystorePassword) throws Exception {

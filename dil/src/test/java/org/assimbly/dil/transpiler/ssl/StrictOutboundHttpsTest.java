@@ -77,6 +77,59 @@ class StrictOutboundHttpsTest {
         assertEquals(200, exchange.getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class));
     }
 
+    @Test
+    void cacertsContextTrustsOnlyTheJdkDefaultCas() throws Exception {
+
+        Path identity = dir.resolve("server-identity.p12");
+        Path truststore = dir.resolve("outbound-truststore.p12");
+
+        SSLConfiguration sslConfiguration = new SSLConfiguration();
+        sslConfiguration.createSSLContextParameters(identity.toString(), PASSWORD, truststore.toString(), PASSWORD);
+        addServerCertificateToTruststore(identity, truststore);
+
+        int port = startServer(identity);
+
+        context = new DefaultCamelContext();
+        context.getRegistry().bind("cacerts", sslConfiguration.createDefaultCasSSLContextParameters(identity.toString(), PASSWORD));
+        context.getRegistry().bind("noopHostnameVerifier", NoopHostnameVerifier.INSTANCE);
+        context.start();
+
+        ProducerTemplate template = context.createProducerTemplate();
+        String options = "?sslContextParameters=#cacerts&x509HostnameVerifier=#noopHostnameVerifier&throwExceptionOnFailure=false";
+
+        // The outbound truststore trusts the server, the JDK doesn't
+        Exception exception = template.request("https://127.0.0.1:" + port + "/rejected" + options, exchange -> { }).getException();
+        assertNotNull(exception);
+        assertInstanceOf(SSLException.class, exception, exception.toString());
+
+        String trustStore = System.getProperty("javax.net.ssl.trustStore");
+        String trustStorePassword = System.getProperty("javax.net.ssl.trustStorePassword");
+        String trustStoreType = System.getProperty("javax.net.ssl.trustStoreType");
+        try {
+            // Use a JDK default truststore that trusts the server, instead of cacerts
+            System.setProperty("javax.net.ssl.trustStore", truststore.toString());
+            System.setProperty("javax.net.ssl.trustStorePassword", PASSWORD);
+            System.setProperty("javax.net.ssl.trustStoreType", "PKCS12");
+
+            // Another path gives a new endpoint, which reads the JDK default truststore again
+            Exchange exchange = template.request("https://127.0.0.1:" + port + "/trusted" + options, e -> { });
+            assertNull(exchange.getException());
+            assertEquals(200, exchange.getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class));
+        } finally {
+            restoreProperty("javax.net.ssl.trustStore", trustStore);
+            restoreProperty("javax.net.ssl.trustStorePassword", trustStorePassword);
+            restoreProperty("javax.net.ssl.trustStoreType", trustStoreType);
+        }
+    }
+
+    private void restoreProperty(String name, String value) {
+        if (value == null) {
+            System.clearProperty(name);
+        } else {
+            System.setProperty(name, value);
+        }
+    }
+
     private int startServer(Path identity) throws Exception {
 
         KeyManagerFactory keyManagerFactory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
