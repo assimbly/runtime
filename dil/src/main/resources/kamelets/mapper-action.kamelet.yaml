@@ -1,0 +1,69 @@
+apiVersion: "camel.apache.org/v1"
+kind: "Kamelet"
+metadata:
+  name: "mapper-action"
+  labels:
+    camel.apache.org/kamelet.type: "action"
+spec:
+  definition:
+    title: "mapper action"
+    description: "Transforms the message body using a DataSonnet mapping loaded from a DIL resource"
+    type: "object"
+    properties:
+      path:
+        title: "Resource ID"
+        description: "ID of the DIL resource in the Camel registry containing the compiled DataSonnet (.ds) script"
+        type: "string"
+      bodyMediaType:
+        title: "Body MediaType"
+        description: "MediaType of the input message body"
+        type: "string"
+        default: "application/json"
+      outputMediaType:
+        title: "Output MediaType"
+        description: "MediaType of the output message body"
+        type: "string"
+        default: "application/json"
+      in:
+        title: "Source Endpoint"
+        type: "string"
+        default: "kamelet:source"
+      out:
+        title: "Sink Endpoint"
+        type: "string"
+        default: "mock:sink"
+      sink:
+        title: "Sink"
+        type: "boolean"
+        default: false
+      routeId:
+        title: "Route ID"
+        type: "string"
+      stepId:
+        title: "Step ID"
+        type: "string"
+      routeConfigurationId:
+        title: "Route Configuration ID"
+        type: "string"
+        default: "0"
+  dependencies:
+  - "camel:kamelet"
+  template:
+    route:
+      routeConfigurationId: "{{routeConfigurationId}}"
+      from:
+        uri: "{{in}}"
+        steps:
+        - step:
+            id: "step-{{stepId}}"
+            steps:
+            - setBody:
+                expression:
+                  datasonnet:
+                    expression: "resource:ref:{{path}}"
+                    bodyMediaType: "{{bodyMediaType}}"
+                    outputMediaType: "{{outputMediaType}}"
+                    resultType: "java.lang.String"
+            - to:
+                disabled: "{{sink}}"
+                uri: "{{out}}"
