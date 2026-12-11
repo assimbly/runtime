@@ -23,9 +23,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
-public class LangChain4jAgentConnection {
+public class AiAgentConnection {
 
-    protected static Logger log = LoggerFactory.getLogger(LangChain4jAgentConnection.class);
+    protected static Logger log = LoggerFactory.getLogger(AiAgentConnection.class);
 
     private final CamelContext context;
     private final EncryptableProperties properties;
@@ -42,7 +42,7 @@ public class LangChain4jAgentConnection {
     private String thinking;
     private String baseUrl;
 
-    public LangChain4jAgentConnection(CamelContext context, EncryptableProperties properties, String connectionId) {
+    public AiAgentConnection(CamelContext context, EncryptableProperties properties, String connectionId) {
         this.context = context;
         this.properties = properties;
         this.connectionId = connectionId;

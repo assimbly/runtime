@@ -50,7 +50,7 @@ spec:
 
   dependencies:
     - "camel:kamelet"
-    - "camel:spring-ai"
+    - "camel:spring-ai-chat"
 
   template:
     route:
