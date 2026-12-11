@@ -73,6 +73,16 @@
             <kahaDB directory="${activemq.data}/data"/>
         </persistenceAdapter>
 
+        <!--
+            On a store IOException (e.g. a KahaDB journal or disk error) the default handler stops the whole broker,
+            which then stays down because the JVM keeps running. stopStartConnectors="true" only stops the transport
+            connectors and restarts them once the store is usable again (checked every resumeCheckSleepPeriod ms).
+            ignoreNoSpaceErrors="false" makes a full disk pause the connectors too, instead of being ignored.
+            See https://activemq.apache.org/configuring-version-5-ioexception-handling
+        -->
+        <ioExceptionHandler>
+            <defaultIOExceptionHandler stopStartConnectors="true" resumeCheckSleepPeriod="5000" ignoreNoSpaceErrors="false"/>
+        </ioExceptionHandler>
 
         <!--
           The systemUsage controls the maximum amount of space the broker will
