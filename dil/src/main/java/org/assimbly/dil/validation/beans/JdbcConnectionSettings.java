@@ -2,6 +2,7 @@ package org.assimbly.dil.validation.beans;
 
 /**
  * A jdbc connection to test, with the keys of the connection the SQL2 step configures.
+ * A new field must also be copied in CamelIntegration.copyWithDecryptedSecrets, or validation drops it.
  */
 public class JdbcConnectionSettings {
 

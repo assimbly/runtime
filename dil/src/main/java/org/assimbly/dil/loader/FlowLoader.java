@@ -18,8 +18,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 
 public class FlowLoader extends RouteBuilder {
@@ -300,24 +298,8 @@ public class FlowLoader extends RouteBuilder {
 			throw new IllegalStateException("The Flow has encrypted values, but no encryption key is set.");
 		}
 
-		Pattern pattern = Pattern.compile(EncryptionUtil.ENCODE_PREFIX_REGEX);
-		Matcher matcher = pattern.matcher(step);
-
-		StringBuilder result = new StringBuilder();
-
-		while (matcher.find()) {
-			String encrypted = matcher.group();
-
-			// The step is XML, so a decrypted value with & < or " would otherwise break it
-			String decrypted = StringEscapeUtils.escapeXml10(decrypt(encrypted));
-
-			matcher.appendReplacement(result,
-					Matcher.quoteReplacement(decrypted));
-		}
-
-		matcher.appendTail(result);
-
-		return result.toString();
+		// The step is XML, so a decrypted value with & < or " would otherwise break it
+		return EncryptionUtil.replaceEncryptedValues(step, encrypted -> StringEscapeUtils.escapeXml10(decrypt(encrypted)));
 	}
 
 	private String decrypt(String encrypted) {

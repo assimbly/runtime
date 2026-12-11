@@ -4,7 +4,6 @@ import org.apache.camel.*;
 import org.apache.camel.spi.*;
 import org.assimbly.dil.validation.*;
 import java.util.*;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.assimbly.integration.impl.manager.*;
@@ -59,7 +58,6 @@ public class CamelIntegration extends BaseIntegration {
     protected static final Logger log = LoggerFactory.getLogger(CamelIntegration.class);
 
     private static final ObjectMapper mapper = new ObjectMapper();
-    private static final Pattern ENCRYPTED_VALUE_PATTERN = Pattern.compile(EncryptionUtil.ENCODE_PREFIX_REGEX);
 
     private final CamelContext context;
     private final SimpleRegistry registry = new SimpleRegistry();
@@ -1178,6 +1176,8 @@ public class CamelIntegration extends BaseIntegration {
 
     @Override
     public ValidationErrorMessage validateUrl(String url) {
+        // Why: decrypted values go into the url as they are, without url-encoding, as when a flow's step is loaded.
+        // So the url tested is the url the flow calls: a secret with & # ? or a space changes both the same way.
         String resolvedUrl;
         try {
             resolvedUrl = decryptEmbeddedValues(url, "httpUrl", flowManager.getEncryptionUtil());
@@ -1201,7 +1201,7 @@ public class CamelIntegration extends BaseIntegration {
         }
         FtpSettings resolved;
         try {
-            resolved = copyWithDecryptedSecrets(ftpSettings);
+            resolved = copyWithDecryptedSecrets(ftpSettings, flowManager.getEncryptionUtil());
         } catch (IllegalStateException e) {
             return new ValidationErrorMessage(e.getMessage());
         }
@@ -1216,15 +1216,15 @@ public class CamelIntegration extends BaseIntegration {
         }
         JdbcConnectionSettings resolved;
         try {
-            resolved = copyWithDecryptedSecrets(settings);
+            resolved = copyWithDecryptedSecrets(settings, flowManager.getEncryptionUtil());
         } catch (IllegalStateException e) {
             return new ValidationErrorMessage(e.getMessage());
         }
         return new JdbcConnectionValidator().validate(resolved);
     }
 
-    private FtpSettings copyWithDecryptedSecrets(FtpSettings source) {
-        EncryptionUtil encryptionUtil = flowManager.getEncryptionUtil();
+    /** Copies every field of FtpSettings, so a field added there must be copied here too (the tests check this). */
+    static FtpSettings copyWithDecryptedSecrets(FtpSettings source, EncryptionUtil encryptionUtil) {
         FtpSettings copy = new FtpSettings();
         copy.setUser(source.getUser());
         copy.setHost(source.getHost());
@@ -1237,8 +1237,8 @@ public class CamelIntegration extends BaseIntegration {
         return copy;
     }
 
-    private JdbcConnectionSettings copyWithDecryptedSecrets(JdbcConnectionSettings source) {
-        EncryptionUtil encryptionUtil = flowManager.getEncryptionUtil();
+    /** Copies every field of JdbcConnectionSettings, so a field added there must be copied here too (the tests check this). */
+    static JdbcConnectionSettings copyWithDecryptedSecrets(JdbcConnectionSettings source, EncryptionUtil encryptionUtil) {
         JdbcConnectionSettings copy = new JdbcConnectionSettings();
         copy.setDbtype(source.getDbtype());
         copy.setDbname(source.getDbname());
@@ -1262,16 +1262,7 @@ public class CamelIntegration extends BaseIntegration {
     }
 
     static String decryptEmbeddedValues(String value, String fieldName, EncryptionUtil encryptionUtil) {
-        if (value == null || !value.contains(EncryptionUtil.ENCODE_PREFIX)) {
-            return value;
-        }
-        Matcher matcher = ENCRYPTED_VALUE_PATTERN.matcher(value);
-        StringBuilder result = new StringBuilder();
-        while (matcher.find()) {
-            matcher.appendReplacement(result, Matcher.quoteReplacement(decryptToken(matcher.group(), fieldName, encryptionUtil)));
-        }
-        matcher.appendTail(result);
-        return result.toString();
+        return EncryptionUtil.replaceEncryptedValues(value, encrypted -> decryptToken(encrypted, fieldName, encryptionUtil));
     }
 
     private static String decryptToken(String encrypted, String fieldName, EncryptionUtil encryptionUtil) {
@@ -1281,6 +1272,8 @@ public class CamelIntegration extends BaseIntegration {
         try {
             return encryptionUtil.decrypt(encrypted);
         } catch (IllegalArgumentException | IllegalStateException e) {
+            // Why: the cause tells a wrong key ("Decryption failed") from a malformed value ("Invalid encrypted text format"). Never log the value.
+            log.warn("Could not decrypt '{}' for validation", fieldName, e);
             throw new IllegalStateException("Could not decrypt '" + fieldName + "'.", e);
         }
     }

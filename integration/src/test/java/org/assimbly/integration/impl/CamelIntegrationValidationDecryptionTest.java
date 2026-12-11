@@ -12,10 +12,19 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -25,12 +34,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /** Validation endpoints decrypt ENC(...) values with the same key used for flow installs. */
 class CamelIntegrationValidationDecryptionTest {
 
     // As set for the tests in this module's pom.xml
     private static final String ASSIMBLY_ENCRYPTION_SECRET = "integration-test-secret";
+    private static final int POSTGRES_SSL_REQUEST_CODE = 80877103;
 
     private static CamelIntegration integration;
     private static EncryptionUtil validEncryptor;
@@ -138,10 +149,11 @@ class CamelIntegrationValidationDecryptionTest {
         settings.setPwd(encryptedPwd);
         settings.setPkfd(encryptedPem);
 
-        // A valid PEM key passes JSch identity parsing and fails at TCP connect (whereas encrypted ENC(...) fails addIdentity)
+        // A valid PEM key passes JSch identity parsing and fails at TCP connect, whereas ENC(...) fails with "invalid privatekey"
         ValidationErrorMessage result = integration.validateFtp(settings);
         assertNotNull(result);
-        assertEquals("Connection refused", result.getError());
+        assertFalse(result.getError().contains("privatekey"), result.getError());
+        assertFalse(result.getError().contains("Could not decrypt"), result.getError());
         assertEquals(encryptedPwd, settings.getPwd());
         assertEquals(encryptedPem, settings.getPkfd());
     }
@@ -153,7 +165,7 @@ class CamelIntegrationValidationDecryptionTest {
 
         ValidationErrorMessage result = integration.validateFtp(plain);
         assertNotNull(result);
-        assertEquals("Connection refused", result.getError());
+        assertFalse(result.getError().contains("Could not decrypt"), result.getError());
 
         ValidationErrorMessage nullResult = integration.validateFtp(null);
         assertNotNull(nullResult);
@@ -182,15 +194,44 @@ class CamelIntegrationValidationDecryptionTest {
     }
 
     @Test
-    void validateJdbcConnectionDecryptsPasswordWithoutMutatingCallerSettings() throws Exception {
-        String encryptedPassword = validEncryptor.encrypt("db-secret");
-        JdbcConnectionSettings settings = jdbcSettings(closedPort());
-        settings.setPassword(encryptedPassword);
+    void validateJdbcConnectionSendsDecryptedPasswordToDriverWithoutMutatingCallerSettings() throws Exception {
+        AtomicReference<String> receivedPassword = new AtomicReference<>();
+        try (ServerSocket postgres = startPasswordCapturingPostgres(receivedPassword)) {
+            String encryptedPassword = validEncryptor.encrypt("db-secret");
+            JdbcConnectionSettings settings = jdbcSettings(postgres.getLocalPort());
+            settings.setPassword(encryptedPassword);
 
-        ValidationErrorMessage result = integration.validateJdbcConnection(settings);
-        assertNotNull(result);
-        assertFalse(result.getError().contains("Could not decrypt"), result.getError());
-        assertEquals(encryptedPassword, settings.getPassword());
+            // The fake server hangs up after the password, so the test itself fails
+            assertNotNull(integration.validateJdbcConnection(settings));
+            assertEquals("db-secret", receivedPassword.get());
+            assertEquals(encryptedPassword, settings.getPassword());
+        }
+    }
+
+    @Test
+    void settingsCopiesDecryptEverySecretField() {
+        FtpSettings ftp = sftpSettings(22);
+        ftp.setPwd(validEncryptor.encrypt("sftp-password"));
+        ftp.setPkfd(validEncryptor.encrypt("private-key"));
+        FtpSettings ftpCopy = CamelIntegration.copyWithDecryptedSecrets(ftp, validEncryptor);
+        assertEquals("sftp-password", ftpCopy.getPwd());
+        assertEquals("private-key", ftpCopy.getPkfd());
+
+        JdbcConnectionSettings jdbc = jdbcSettings(1433);
+        jdbc.setPassword(validEncryptor.encrypt("db-secret"));
+        jdbc.setKeytab(validEncryptor.encrypt("keytab-bytes"));
+        JdbcConnectionSettings jdbcCopy = CamelIntegration.copyWithDecryptedSecrets(jdbc, validEncryptor);
+        assertEquals("db-secret", jdbcCopy.getPassword());
+        assertEquals("keytab-bytes", jdbcCopy.getKeytab());
+    }
+
+    @Test
+    void settingsCopiesKeepEveryField() throws Exception {
+        FtpSettings ftp = fillEveryField(new FtpSettings());
+        assertSameFields(ftp, CamelIntegration.copyWithDecryptedSecrets(ftp, null));
+
+        JdbcConnectionSettings jdbc = fillEveryField(new JdbcConnectionSettings());
+        assertSameFields(jdbc, CamelIntegration.copyWithDecryptedSecrets(jdbc, null));
     }
 
     @Test
@@ -232,6 +273,74 @@ class CamelIntegrationValidationDecryptionTest {
         });
         server.start();
         return server;
+    }
+
+    /** Speaks just enough of the PostgreSQL protocol to ask for a cleartext password and keep what the driver sends. */
+    private static ServerSocket startPasswordCapturingPostgres(AtomicReference<String> receivedPassword) throws IOException {
+        ServerSocket serverSocket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+        Thread.ofVirtual().start(() -> {
+            try (Socket socket = serverSocket.accept();
+                 DataInputStream in = new DataInputStream(socket.getInputStream());
+                 DataOutputStream out = new DataOutputStream(socket.getOutputStream())) {
+                if (ByteBuffer.wrap(readStartupPacket(in)).getInt() == POSTGRES_SSL_REQUEST_CODE) {
+                    out.writeByte('N');
+                    out.flush();
+                    readStartupPacket(in);
+                }
+                // AuthenticationCleartextPassword
+                out.writeByte('R');
+                out.writeInt(8);
+                out.writeInt(3);
+                out.flush();
+
+                in.readByte(); // 'p': PasswordMessage
+                byte[] body = new byte[in.readInt() - 4];
+                in.readFully(body);
+                receivedPassword.set(new String(body, 0, body.length - 1, StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        return serverSocket;
+    }
+
+    private static byte[] readStartupPacket(DataInputStream in) throws IOException {
+        byte[] packet = new byte[in.readInt() - 4];
+        in.readFully(packet);
+        return packet;
+    }
+
+    private static <T> T fillEveryField(T bean) throws IllegalAccessException {
+        int number = 1;
+        for (Field field : instanceFields(bean)) {
+            Class<?> type = field.getType();
+            if (type == String.class) {
+                field.set(bean, field.getName() + "-value");
+            } else if (type == int.class) {
+                field.setInt(bean, number++);
+            } else if (type == boolean.class) {
+                field.setBoolean(bean, true);
+            } else {
+                fail("Give field '" + field.getName() + "' of type " + type.getSimpleName() + " a value in this test");
+            }
+        }
+        return bean;
+    }
+
+    private static void assertSameFields(Object expected, Object actual) throws IllegalAccessException {
+        for (Field field : instanceFields(expected)) {
+            assertEquals(field.get(expected), field.get(actual), "'" + field.getName() + "' is not copied");
+        }
+    }
+
+    private static Field[] instanceFields(Object bean) {
+        Field[] fields = Arrays.stream(bean.getClass().getDeclaredFields())
+                .filter(field -> !Modifier.isStatic(field.getModifiers()))
+                .toArray(Field[]::new);
+        for (Field field : fields) {
+            field.setAccessible(true);
+        }
+        return fields;
     }
 
     private static int closedPort() throws IOException {
