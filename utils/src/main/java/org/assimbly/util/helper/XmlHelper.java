@@ -39,6 +39,8 @@ public final class XmlHelper {
     private static final Pattern INVALID_START_PATTERN =
             Pattern.compile(INVALID_START_REGEX);
 
+    private static final String XML_DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+
     private XmlHelper() {
         throw new UnsupportedOperationException("Utility class");
     }
@@ -126,6 +128,12 @@ public final class XmlHelper {
                     "{http://xml.apache.org/xslt}indent-amount",
                     "2"
             );
+
+            // The JDK transformer adds standalone="no" to its own declaration,
+            // and puts the root element on the same line when that is turned off.
+            transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
+            writer.write(XML_DECLARATION);
+            writer.write(System.lineSeparator());
 
             transformer.transform(
                     new DOMSource(doc),

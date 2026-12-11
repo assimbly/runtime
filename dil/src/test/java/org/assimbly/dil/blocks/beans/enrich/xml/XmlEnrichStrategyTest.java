@@ -28,6 +28,14 @@ class XmlEnrichStrategyTest {
         assertFalse(result.contains("&amp;"), result);
     }
 
+    @Test
+    void writesTheXmlDeclarationWithoutStandalone() {
+        String result = enrich("<Original/>", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Resource/>");
+
+        assertTrue(result.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + System.lineSeparator() + "<Enriched>"), result);
+        assertFalse(result.contains("standalone"), result);
+    }
+
     private static String enrich(String originalBody, String resourceBody) {
         DefaultCamelContext context = new DefaultCamelContext();
 
