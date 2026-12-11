@@ -1,9 +1,13 @@
 package org.assimbly.dil.blocks.connections;
 
 import com.mongodb.client.MongoClient;
+import org.apache.camel.component.jms.JmsComponent;
 import org.apache.camel.component.pulsar.PulsarComponent;
 import org.apache.camel.impl.DefaultCamelContext;
+import org.apache.camel.spi.HeaderFilterStrategy;
+import org.apache.camel.spi.HeaderFilterStrategyAware;
 import org.apache.pulsar.client.api.PulsarClient;
+import org.assimbly.dil.blocks.connections.broker.JMSConnection;
 import org.assimbly.dil.blocks.connections.broker.PulsarConnection;
 import org.assimbly.dil.blocks.connections.database.MongoDBConnection;
 import org.assimbly.util.EncryptionUtil;
@@ -12,6 +16,8 @@ import org.jasypt.properties.EncryptableProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.util.ArrayList;
@@ -130,6 +136,28 @@ class ConnectorConnectionsTest {
 
         PulsarClient client = assertInstanceOf(PulsarClient.class, context.getRegistry().lookupByName("pulsarDispatch"));
         resourcesToClose.add(client);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "activemq, activemq:queue:orders",
+            "jms, jms:queue:orders",
+            "sjms, sjms:queue:orders",
+            "artemis, sjms:queue:orders",
+            "sjms2, sjms2:queue:orders"
+    })
+    void jmsConnectionDropsCamelHeadersInAnyCase(String connectionType, String uri) throws Exception {
+        context.addComponent("activemq", new JmsComponent());
+        encryptableProperties.setProperty("connection.mq1.url", "tcp://localhost:61616");
+        encryptableProperties.setProperty("connection.mq1.jmsprovider", "activemq");
+
+        new JMSConnection(context, encryptableProperties, "mq1", connectionType).start();
+
+        HeaderFilterStrategy strategy = assertInstanceOf(HeaderFilterStrategyAware.class, context.getEndpoint(uri)).getHeaderFilterStrategy();
+        for (String header : List.of("CamelExecCommandExecutable", "CAmelExecCommandExecutable", "camelexeccommandexecutable")) {
+            assertTrue(strategy.applyFilterToExternalHeaders(header, "/usr/bin/id", null), header + " from the broker");
+            assertTrue(strategy.applyFilterToCamelHeaders(header, "/usr/bin/id", null), header + " to the broker");
+        }
     }
 
     @Test

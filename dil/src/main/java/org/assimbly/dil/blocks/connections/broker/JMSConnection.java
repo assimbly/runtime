@@ -5,7 +5,6 @@ import jakarta.jms.ConnectionFactory;
 import org.apache.activemq.ActiveMQConnectionFactory;
 import org.apache.activemq.jms.pool.PooledConnectionFactory;
 import org.apache.camel.CamelContext;
-import org.apache.camel.component.jms.ClassicJmsHeaderFilterStrategy;
 import org.apache.camel.component.jms.JmsComponent;
 import org.apache.camel.component.sjms.SjmsComponent;
 import org.apache.camel.component.sjms2.Sjms2Component;
@@ -89,6 +88,8 @@ public class JMSConnection {
             connectionFactory = createPooledConnectionFactory(connectionFactory);
         }
 
+        // Keep Camel's default header filter: it drops Camel headers (in any case) on messages from the broker,
+        // so that a message cannot steer a component, such as the command the exec component runs
         switch (componentName) {
             case "jms", "activemq" -> createJmsComponent(connectionFactory);
             case "sjms", "amazonmq", "artemis" -> createSjmsComponent(connectionFactory);
@@ -174,7 +175,6 @@ public class JMSConnection {
 
         JmsComponent jmsComponent = context.getComponent(componentName, JmsComponent.class);
 
-        jmsComponent.setHeaderFilterStrategy(new ClassicJmsHeaderFilterStrategy());
         jmsComponent.setIncludeCorrelationIDAsBytes(false);
         jmsComponent.setCacheLevelName("CACHE_CONSUMER");
         jmsComponent.setConcurrentConsumers(1);
@@ -191,7 +191,6 @@ public class JMSConnection {
 
         String sjmsComponentName = "artemis".equalsIgnoreCase(componentName) ? "sjms" : componentName;
         SjmsComponent sjmsComponent = context.getComponent(sjmsComponentName, SjmsComponent.class);
-        sjmsComponent.setHeaderFilterStrategy(new ClassicJmsHeaderFilterStrategy());
         sjmsComponent.setBridgeErrorHandler(true);
 
         context.getRegistry().bind(connectionId, connectionFactory);
@@ -201,7 +200,6 @@ public class JMSConnection {
     private void createSjms2Component(ConnectionFactory connectionFactory) {
 
         Sjms2Component sjms2Component = context.getComponent(componentName, Sjms2Component.class);
-        sjms2Component.setHeaderFilterStrategy(new ClassicJmsHeaderFilterStrategy());
         sjms2Component.setBridgeErrorHandler(true);
 
         context.getRegistry().bind(connectionId, connectionFactory);
