@@ -36,6 +36,14 @@ class XmlEnrichStrategyTest {
         assertFalse(result.contains("standalone"), result);
     }
 
+    @Test
+    void writesNoWhitespaceOnlyLinesForIndentedInput() {
+        String result = enrich("<Original/>", "<parts>\n  <part>\n    <name>Frame</name>\n  </part>\n</parts>\n");
+
+        assertFalse(result.lines().anyMatch(String::isBlank), result);
+        assertTrue(result.contains("<part>" + System.lineSeparator() + "      <name>Frame</name>"), result);
+    }
+
     private static String enrich(String originalBody, String resourceBody) {
         DefaultCamelContext context = new DefaultCamelContext();
 

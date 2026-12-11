@@ -135,8 +135,13 @@ public final class XmlHelper {
             writer.write(XML_DECLARATION);
             writer.write(System.lineSeparator());
 
+            // The JDK transformer indents the indentation the input already has,
+            // which leaves whitespace-only lines, so that is removed first (on a copy).
+            Node copy = doc.cloneNode(true);
+            removeIndentation(copy);
+
             transformer.transform(
-                    new DOMSource(doc),
+                    new DOMSource(copy),
                     result
             );
         } catch (TransformerException e) {
@@ -144,6 +149,38 @@ public final class XmlHelper {
         }
 
         return writer.toString();
+    }
+
+    /**
+     * Removes whitespace-only text that only separates child elements.
+     * Whitespace in an element that holds text or CDATA is content, so it stays.
+     */
+    private static void removeIndentation(Node parent) {
+        List<Node> blankTexts = new ArrayList<>();
+        boolean hasElements = false;
+        boolean hasContent = false;
+
+        for (Node child = parent.getFirstChild(); child != null; child = child.getNextSibling()) {
+            switch (child.getNodeType()) {
+                case Node.ELEMENT_NODE -> {
+                    hasElements = true;
+                    removeIndentation(child);
+                }
+                case Node.TEXT_NODE -> {
+                    if (child.getNodeValue().isBlank()) {
+                        blankTexts.add(child);
+                    } else {
+                        hasContent = true;
+                    }
+                }
+                case Node.CDATA_SECTION_NODE -> hasContent = true;
+                default -> { }
+            }
+        }
+
+        if (hasElements && !hasContent) {
+            blankTexts.forEach(parent::removeChild);
+        }
     }
 
     /**

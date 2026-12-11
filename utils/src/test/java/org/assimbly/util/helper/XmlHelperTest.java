@@ -25,4 +25,19 @@ class XmlHelperTest {
         String nl = System.lineSeparator();
         assertEquals(DECLARATION + nl + "<root>" + nl + "  <child>text</child>" + nl + "</root>" + nl, result);
     }
+
+    @Test
+    void prettyPrintReplacesTheIndentationOfIndentedInput() {
+        String result = XmlHelper.prettyPrint("<root>\n    <child>\n        <name>text</name>\n    </child>\n</root>\n");
+
+        String nl = System.lineSeparator();
+        assertEquals(DECLARATION + nl + "<root>" + nl + "  <child>" + nl + "    <name>text</name>" + nl + "  </child>" + nl + "</root>" + nl, result);
+    }
+
+    @Test
+    void prettyPrintKeepsTheWhitespaceValueOfAnElement() {
+        String result = XmlHelper.prettyPrint("<root>\n  <blank>  </blank>\n</root>");
+
+        assertTrue(result.contains("<blank>  </blank>"), result);
+    }
 }
