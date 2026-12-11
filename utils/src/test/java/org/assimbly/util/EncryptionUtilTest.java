@@ -86,6 +86,21 @@ class EncryptionUtilTest {
         assertThat(new EncryptionUtil(PASSWORD).decrypt(unmarked)).isEqualTo("unmarked secret");
     }
 
+    @Test
+    void replaceEncryptedValuesReplacesEachValueLiterally() {
+        String text = "https://host/ENC(a)/items?token=ENC(b)&page=1";
+
+        String replaced = EncryptionUtil.replaceEncryptedValues(text, encrypted -> encrypted.equals("ENC(a)") ? "$1\\x" : "two");
+
+        assertThat(replaced).isEqualTo("https://host/$1\\x/items?token=two&page=1");
+    }
+
+    @Test
+    void replaceEncryptedValuesLeavesTextWithoutEncryptedValues() {
+        assertThat(EncryptionUtil.replaceEncryptedValues("plain ENC( text", _ -> "x")).isEqualTo("plain ENC( text");
+        assertThat(EncryptionUtil.replaceEncryptedValues(null, _ -> "x")).isNull();
+    }
+
     /** Builds an ENC(salt|iv|ciphertext) value without the GCM marker, as written before the marker existed. */
     private static String encryptUnmarked(String transformation, int ivLength, String plainText) throws Exception {
         SecureRandom random = new SecureRandom();

@@ -13,6 +13,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class EncryptionUtil {
 
@@ -37,6 +40,7 @@ public final class EncryptionUtil {
     public static final String ENCODE_PREFIX = "ENC(";
     public static final String ENCODE_PREFIX_REGEX = "ENC\\([^)]*\\)";
     public static final String ENCODE_SUFFIX = ")";
+    private static final Pattern ENCODED_VALUE_PATTERN = Pattern.compile(ENCODE_PREFIX_REGEX);
 
     private static final SecureRandom secureRandom = new SecureRandom();
 
@@ -114,6 +118,18 @@ public final class EncryptionUtil {
         return decryptWithIv(secretKey, iv, encryptedBytes, gcm);
     }
 
+
+    /**
+     * Replaces every ENC(...) value inside a text, such as a step or a url, with what the replacer returns for it.
+     * The caller decides how to decrypt, escape and report a failure.
+     */
+    public static String replaceEncryptedValues(String text, UnaryOperator<String> replacer) {
+        if (text == null || !text.contains(ENCODE_PREFIX)) {
+            return text;
+        }
+        Matcher matcher = ENCODED_VALUE_PATTERN.matcher(text);
+        return matcher.replaceAll(match -> Matcher.quoteReplacement(replacer.apply(match.group())));
+    }
 
     private byte[] generateKey(String password, byte[] salt) {
         try {
