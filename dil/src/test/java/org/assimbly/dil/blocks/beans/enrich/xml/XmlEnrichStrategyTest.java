@@ -28,6 +28,22 @@ class XmlEnrichStrategyTest {
         assertFalse(result.contains("&amp;"), result);
     }
 
+    @Test
+    void writesTheXmlDeclarationWithoutStandalone() {
+        String result = enrich("<Original/>", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Resource/>");
+
+        assertTrue(result.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Enriched>"), result);
+        assertFalse(result.contains("standalone"), result);
+    }
+
+    @Test
+    void writesNoWhitespaceOnlyLinesForIndentedInput() {
+        String result = enrich("<Original/>", "<parts>\n  <part>\n    <name>Frame</name>\n  </part>\n</parts>\n");
+
+        assertFalse(result.lines().anyMatch(String::isBlank), result);
+        assertTrue(result.contains("<part>\n         <name>Frame</name>"), result);
+    }
+
     private static String enrich(String originalBody, String resourceBody) {
         DefaultCamelContext context = new DefaultCamelContext();
 
