@@ -2,11 +2,14 @@ package org.assimbly.dil.blocks.connections.database;
 
 import org.apache.camel.CamelContext;
 import org.apache.camel.spi.Registry;
+import org.assimbly.dil.blocks.connections.database.kerberos.KerberosDataSource;
+import org.assimbly.dil.blocks.connections.database.kerberos.KerberosSettings;
 import org.jasypt.properties.EncryptableProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -16,6 +19,9 @@ import java.util.Properties;
 
 
 public class JDBCConnection {
+
+    /** The value of the connection's {@code authentication} key that logs in to SQL Server with Windows authentication (Kerberos). */
+    public static final String WINDOWS_AUTHENTICATION = "windows";
 
     protected Logger log = LoggerFactory.getLogger(getClass());
 
@@ -28,6 +34,7 @@ public class JDBCConnection {
     private String username;
     private String password;
     private String driver;
+    private KerberosSettings kerberos;
 
     public JDBCConnection(CamelContext context, EncryptableProperties properties, String connectionId) {
         this.context = context;
@@ -73,6 +80,18 @@ public class JDBCConnection {
                 problems.add("port '" + port + "' is not a number");
             }
         }
+        if (WINDOWS_AUTHENTICATION.equals(properties.get(prefix + "authentication"))) {
+            String dbtype = properties.get(prefix + "dbtype");
+            if (!isMissing(dbtype) && !dbtype.equalsIgnoreCase("sqlserver")) {
+                problems.add("Windows authentication is only for SQL Server");
+            }
+            if (isMissing(properties.get(prefix + "principal"))) {
+                problems.add("principal is missing");
+            }
+            if (isMissing(properties.get(prefix + "keytab"))) {
+                problems.add("keytab is missing");
+            }
+        }
 
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException("Database connection '" + connectionName + "' is incomplete: "
@@ -108,7 +127,41 @@ public class JDBCConnection {
 
         setDriverName();
         setUrl();
+        setKerberos();
 
+    }
+
+    /**
+     * Key names as installed flows have them: the DIL's connection keys arrive lowercased
+     * ({@code kdcHost} becomes {@code kdchost}), see marshalling.core.Connection.
+     */
+    public static final String KDC_HOST = "kdchost";
+    public static final String SPN_HOST = "spnhost";
+
+    private void setKerberos() {
+        String authentication = properties.getProperty("connection." + connectionId + ".authentication");
+        if (!WINDOWS_AUTHENTICATION.equals(authentication)) {
+            kerberos = null;
+            return;
+        }
+        if (!"sqlserver".equalsIgnoreCase(dbtype)) {
+            throw new IllegalArgumentException("Windows authentication is only for SQL Server, not " + dbtype + ".");
+        }
+        kerberos = KerberosSettings.of(
+                properties.getProperty("connection." + connectionId + ".principal"),
+                properties.getProperty("connection." + connectionId + ".keytab"),
+                properties.getProperty("connection." + connectionId + "." + KDC_HOST),
+                properties.getProperty("connection." + connectionId + "." + SPN_HOST));
+    }
+
+    /** The service principal of the SQL Server, for a Windows authentication connection. */
+    private String servicePrincipal() {
+        String host = properties.getProperty("connection." + connectionId + ".host");
+        String port = properties.getProperty("connection." + connectionId + ".port");
+        if (isMissing(host) || isMissing(port)) {
+            throw new IllegalArgumentException("Windows authentication needs the SQL Server's host and port.");
+        }
+        return kerberos.servicePrincipal(host, port);
     }
 
     private void setDriverName() {
@@ -213,17 +266,21 @@ public class JDBCConnection {
             connectionIdValue = properties.getProperty(direction + "." + stepId + ".connection.id");
         }
 
-        DriverManagerDataSource ds = createDataSource();
+        DataSource ds = createDataSource();
 
         //Add datasource to registry
         Registry registry = context.getRegistry();
         registry.bind(connectionIdValue, ds);
 
-        log.info("Datasource has been created for {} with connection ID: {}", dbtype, connectionIdValue);
+        log.info("Datasource has been created for {} with connection ID: {}{}", dbtype, connectionIdValue,
+                kerberos == null ? "" : " (Windows authentication as " + kerberos.principal() + ")");
 
     }
 
-    private DriverManagerDataSource createDataSource() {
+    private DataSource createDataSource() {
+        if (kerberos != null) {
+            return new KerberosDataSource(driver, url, kerberos, servicePrincipal());
+        }
         DriverManagerDataSource ds = new DriverManagerDataSource();
         ds.setDriverClassName(driver);
         ds.setUrl(url);

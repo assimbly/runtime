@@ -64,6 +64,7 @@
         <json.version>20260814</json.version>
         <json-path.version>3.0.0</json-path.version>
         <jwt.version>0.13.0</jwt.version>
+        <kerby.version>2.1.2</kerby.version>
         <jolokia.version>2.6.5</jolokia.version>
         <kamelet.version>4.23.0</kamelet.version>
         <langchain4j.version>1.24.1</langchain4j.version>

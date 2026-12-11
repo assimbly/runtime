@@ -50,6 +50,23 @@
           <version>${activemq.version}</version>
           <scope>compile</scope>
       </dependency>
+      <!-- SQL2 connects to SQL Server itself: the driver must not come with custom-components' sql module -->
+      <dependency>
+          <groupId>com.microsoft.sqlserver</groupId>
+          <artifactId>mssql-jdbc</artifactId>
+      </dependency>
+      <!-- Windows authentication (Kerberos) per connection, with the realm and KDC in memory instead of the JVM-wide krb5.conf -->
+      <dependency>
+          <groupId>org.apache.kerby</groupId>
+          <artifactId>kerb-client</artifactId>
+          <version>${kerby.version}</version>
+      </dependency>
+      <dependency>
+          <groupId>org.apache.kerby</groupId>
+          <artifactId>kerb-simplekdc</artifactId>
+          <version>${kerby.version}</version>
+          <scope>test</scope>
+      </dependency>
 
   </dependencies>
 
