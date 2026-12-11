@@ -4,6 +4,7 @@ import org.apache.camel.*;
 import org.apache.camel.spi.*;
 import org.assimbly.dil.validation.*;
 import java.util.*;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.assimbly.integration.impl.manager.*;
@@ -58,6 +59,7 @@ public class CamelIntegration extends BaseIntegration {
     protected static final Logger log = LoggerFactory.getLogger(CamelIntegration.class);
 
     private static final ObjectMapper mapper = new ObjectMapper();
+    private static final Pattern ENCRYPTED_VALUE_PATTERN = Pattern.compile(EncryptionUtil.ENCODE_PREFIX_REGEX);
 
     private final CamelContext context;
     private final SimpleRegistry registry = new SimpleRegistry();
@@ -1176,8 +1178,14 @@ public class CamelIntegration extends BaseIntegration {
 
     @Override
     public ValidationErrorMessage validateUrl(String url) {
+        String resolvedUrl;
+        try {
+            resolvedUrl = decryptEmbeddedValues(url, "httpUrl", flowManager.getEncryptionUtil());
+        } catch (IllegalStateException e) {
+            return new ValidationErrorMessage(e.getMessage());
+        }
         UrlValidator urlValidator = new UrlValidator();
-        return urlValidator.validate(url);
+        return urlValidator.validate(resolvedUrl);
     }
 
     @Override
@@ -1188,13 +1196,93 @@ public class CamelIntegration extends BaseIntegration {
 
     @Override
     public ValidationErrorMessage validateFtp(FtpSettings ftpSettings) throws IOException {
+        if (ftpSettings == null) {
+            return new ValidationErrorMessage("No FTP connection to test.");
+        }
+        FtpSettings resolved;
+        try {
+            resolved = copyWithDecryptedSecrets(ftpSettings);
+        } catch (IllegalStateException e) {
+            return new ValidationErrorMessage(e.getMessage());
+        }
         FtpValidator ftpValidator = new FtpValidator();
-        return ftpValidator.validate(ftpSettings);
+        return ftpValidator.validate(resolved);
     }
 
     @Override
     public ValidationErrorMessage validateJdbcConnection(JdbcConnectionSettings settings) {
-        return new JdbcConnectionValidator().validate(settings);
+        if (settings == null) {
+            return new JdbcConnectionValidator().validate(null);
+        }
+        JdbcConnectionSettings resolved;
+        try {
+            resolved = copyWithDecryptedSecrets(settings);
+        } catch (IllegalStateException e) {
+            return new ValidationErrorMessage(e.getMessage());
+        }
+        return new JdbcConnectionValidator().validate(resolved);
+    }
+
+    private FtpSettings copyWithDecryptedSecrets(FtpSettings source) {
+        EncryptionUtil encryptionUtil = flowManager.getEncryptionUtil();
+        FtpSettings copy = new FtpSettings();
+        copy.setUser(source.getUser());
+        copy.setHost(source.getHost());
+        copy.setPort(source.getPort());
+        copy.setProtocol(source.getProtocol());
+        copy.setImplicit(source.getImplicit());
+        copy.setPkf(source.getPkf());
+        copy.setPwd(decryptField(source.getPwd(), "pwd", encryptionUtil));
+        copy.setPkfd(decryptField(source.getPkfd(), "pkfd", encryptionUtil));
+        return copy;
+    }
+
+    private JdbcConnectionSettings copyWithDecryptedSecrets(JdbcConnectionSettings source) {
+        EncryptionUtil encryptionUtil = flowManager.getEncryptionUtil();
+        JdbcConnectionSettings copy = new JdbcConnectionSettings();
+        copy.setDbtype(source.getDbtype());
+        copy.setDbname(source.getDbname());
+        copy.setHost(source.getHost());
+        copy.setPort(source.getPort());
+        copy.setUsername(source.getUsername());
+        copy.setPassword(decryptField(source.getPassword(), "password", encryptionUtil));
+        copy.setAuthentication(source.getAuthentication());
+        copy.setPrincipal(source.getPrincipal());
+        copy.setKeytab(decryptField(source.getKeytab(), "keytab", encryptionUtil));
+        copy.setKdcHost(source.getKdcHost());
+        copy.setSpnHost(source.getSpnHost());
+        return copy;
+    }
+
+    static String decryptField(String value, String fieldName, EncryptionUtil encryptionUtil) {
+        if (value == null || !value.startsWith(EncryptionUtil.ENCODE_PREFIX) || !value.endsWith(EncryptionUtil.ENCODE_SUFFIX)) {
+            return value;
+        }
+        return decryptToken(value, fieldName, encryptionUtil);
+    }
+
+    static String decryptEmbeddedValues(String value, String fieldName, EncryptionUtil encryptionUtil) {
+        if (value == null || !value.contains(EncryptionUtil.ENCODE_PREFIX)) {
+            return value;
+        }
+        Matcher matcher = ENCRYPTED_VALUE_PATTERN.matcher(value);
+        StringBuilder result = new StringBuilder();
+        while (matcher.find()) {
+            matcher.appendReplacement(result, Matcher.quoteReplacement(decryptToken(matcher.group(), fieldName, encryptionUtil)));
+        }
+        matcher.appendTail(result);
+        return result.toString();
+    }
+
+    private static String decryptToken(String encrypted, String fieldName, EncryptionUtil encryptionUtil) {
+        if (encryptionUtil == null) {
+            throw new IllegalStateException("Could not decrypt '" + fieldName + "': no encryption key is set.");
+        }
+        try {
+            return encryptionUtil.decrypt(encrypted);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new IllegalStateException("Could not decrypt '" + fieldName + "'.", e);
+        }
     }
 
     @Override
