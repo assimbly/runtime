@@ -11,6 +11,11 @@ public class JdbcConnectionSettings {
     private String port;
     private String username;
     private String password;
+    private String authentication;
+    private String principal;
+    private String keytab;
+    private String kdcHost;
+    private String spnHost;
 
     public String getDbtype() {
         return dbtype;
@@ -58,5 +63,45 @@ public class JdbcConnectionSettings {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public String getAuthentication() {
+        return authentication;
+    }
+
+    public void setAuthentication(String authentication) {
+        this.authentication = authentication;
+    }
+
+    public String getPrincipal() {
+        return principal;
+    }
+
+    public void setPrincipal(String principal) {
+        this.principal = principal;
+    }
+
+    public String getKeytab() {
+        return keytab;
+    }
+
+    public void setKeytab(String keytab) {
+        this.keytab = keytab;
+    }
+
+    public String getKdcHost() {
+        return kdcHost;
+    }
+
+    public void setKdcHost(String kdcHost) {
+        this.kdcHost = kdcHost;
+    }
+
+    public String getSpnHost() {
+        return spnHost;
+    }
+
+    public void setSpnHost(String spnHost) {
+        this.spnHost = spnHost;
     }
 }

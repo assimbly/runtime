@@ -44,6 +44,11 @@ public class JdbcConnectionValidator {
         put(properties, "port", settings.getPort());
         put(properties, "username", settings.getUsername());
         put(properties, "password", settings.getPassword());
+        put(properties, "authentication", settings.getAuthentication());
+        put(properties, "principal", settings.getPrincipal());
+        put(properties, "keytab", settings.getKeytab());
+        put(properties, JDBCConnection.KDC_HOST, settings.getKdcHost());
+        put(properties, JDBCConnection.SPN_HOST, settings.getSpnHost());
 
         // Why: the login timeout is JVM-wide; the custom SQL component's test already sets it to the same 5 seconds
         DriverManager.setLoginTimeout(LOGIN_TIMEOUT_SECONDS);
