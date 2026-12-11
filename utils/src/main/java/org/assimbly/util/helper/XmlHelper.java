@@ -39,6 +39,7 @@ public final class XmlHelper {
     private static final Pattern INVALID_START_PATTERN =
             Pattern.compile(INVALID_START_REGEX);
 
+    // Always 1.0 and UTF-8, as in 5.x: prettyPrint returns a String, which is sent in the exchange charset (UTF-8 by default).
     private static final String XML_DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
 
     private XmlHelper() {
@@ -132,8 +133,6 @@ public final class XmlHelper {
             // The JDK transformer adds standalone="no" to its own declaration,
             // and puts the root element on the same line when that is turned off.
             transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
-            writer.write(XML_DECLARATION);
-            writer.write(System.lineSeparator());
 
             // The JDK transformer indents the indentation the input already has,
             // which leaves whitespace-only lines, so that is removed first (on a copy).
@@ -144,6 +143,8 @@ public final class XmlHelper {
                     new DOMSource(copy),
                     result
             );
+
+            return XML_DECLARATION + System.lineSeparator() + writer;
         } catch (TransformerException e) {
             log.error(e.getMessage(), e);
         }
@@ -153,9 +154,14 @@ public final class XmlHelper {
 
     /**
      * Removes whitespace-only text that only separates child elements.
-     * Whitespace in an element that holds text or CDATA is content, so it stays.
+     * Whitespace in an element that holds text or CDATA is content, so it stays,
+     * as does all whitespace under xml:space="preserve".
      */
     private static void removeIndentation(Node parent) {
+        if (parent instanceof Element element && "preserve".equals(element.getAttribute("xml:space"))) {
+            return;
+        }
+
         List<Node> blankTexts = new ArrayList<>();
         boolean hasElements = false;
         boolean hasContent = false;

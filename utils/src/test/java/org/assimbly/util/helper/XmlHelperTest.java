@@ -40,4 +40,13 @@ class XmlHelperTest {
 
         assertTrue(result.contains("<blank>  </blank>"), result);
     }
+
+    @Test
+    void prettyPrintKeepsTheWhitespaceUnderXmlSpacePreserve() {
+        String xml = "<root xml:space=\"preserve\">\n <a/>\n <b/>\n</root>";
+
+        String result = XmlHelper.prettyPrint(xml);
+
+        assertTrue(result.replace(System.lineSeparator(), "\n").contains(xml), result);
+    }
 }
