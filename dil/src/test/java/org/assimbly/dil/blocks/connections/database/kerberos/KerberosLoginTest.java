@@ -42,6 +42,8 @@ class KerberosLoginTest {
     private static final String REALM = "CORP.EXAMPLE.TEST";
     private static final String CLIENT = "svc_flux@" + REALM;
     private static final String SERVICE = "MSSQLSvc/sqlsrv01.corp.example.test:1433@" + REALM;
+    private static final String OTHER_SERVICE = "MSSQLSvc/sqlsrv02.corp.example.test:1433@" + REALM;
+    private static final String UNKNOWN_SERVICE = "MSSQLSvc/nowhere.corp.example.test:1433@" + REALM;
     private static final Oid KERBEROS;
 
     static {
@@ -76,6 +78,7 @@ class KerberosLoginTest {
 
         kdc.createPrincipal(CLIENT);
         kdc.createPrincipal(SERVICE);
+        kdc.createPrincipal(OTHER_SERVICE);
         File clientKeytabFile = workDir.resolve("svc_flux.keytab").toFile();
         kdc.exportPrincipal(CLIENT, clientKeytabFile);
         clientKeytab = Files.readAllBytes(clientKeytabFile.toPath());
@@ -95,6 +98,7 @@ class KerberosLoginTest {
         KerberosLogin.clear();
         KerberosLogin.kdcConnectTimeoutMillis = 5_000;
         KerberosLogin.retryAfterFailure = java.time.Duration.ofSeconds(30);
+        KerberosLogin.dnsLookup = KdcAddress::lookup;
     }
 
     @Test
@@ -254,6 +258,75 @@ class KerberosLoginTest {
                 org.apache.kerby.kerberos.kerb.client.ClientUtil.getKDCList(REALM, client.getSetting()));
         assertEquals(java.util.List.of("[::1]:88"),
                 org.apache.kerby.kerberos.kerb.client.ClientUtil.getKDCList("OTHER.EXAMPLE.TEST", other.getSetting()));
+    }
+
+    /** One database's unregistered SPN must not stop the account's other databases, nor a ticket it already has. */
+    @Test
+    void aFailedServiceTicketBlocksNeitherACachedTicketNorAnotherDatabase() throws Exception {
+        KerberosLogin login = KerberosLogin.of(settings());
+        login.subject(SERVICE);
+
+        KerberosLoginException unknown = assertThrows(KerberosLoginException.class, () -> login.subject(UNKNOWN_SERVICE));
+        assertTrue(unknown.getMessage().contains("is not registered in the domain"), unknown.getMessage());
+
+        assertEquals(2, login.subject(SERVICE).getPrivateCredentials(KerberosTicket.class).size());
+        assertEquals(2, login.subject(OTHER_SERVICE).getPrivateCredentials(KerberosTicket.class).size());
+        // The unknown one still answers with its own failure during the pause
+        KerberosLoginException again = assertThrows(KerberosLoginException.class, () -> login.subject(UNKNOWN_SERVICE));
+        assertTrue(again.getCause() == unknown);
+    }
+
+    /** A connection test neither gets a failure the flows had nor leaves one, nor stays in the cache. */
+    @Test
+    void aConnectionTestHasALoginOfItsOwn() throws IOException {
+        KerberosSettings refused = KerberosSettings.of(CLIENT, Base64.getEncoder().encodeToString(clientKeytab),
+                "localhost:" + freePort(), null);
+
+        KerberosLoginException tested = assertThrows(KerberosLoginException.class,
+                () -> KerberosLogin.uncached(refused).subject(SERVICE));
+        assertFalse(KerberosLogin.isCached(refused));
+
+        KerberosLoginException flow = assertThrows(KerberosLoginException.class,
+                () -> KerberosLogin.of(refused).subject(SERVICE));
+        assertTrue(flow != tested && flow.getCause() != tested, "the flow went to the KDC itself");
+
+        KerberosLoginException retest = assertThrows(KerberosLoginException.class,
+                () -> KerberosLogin.uncached(refused).subject(SERVICE));
+        assertTrue(retest.getCause() != flow, "a new test doesn't get the flow's failure back");
+    }
+
+    @Test
+    void aLoginNotUsedForAnHourIsDroppedFromTheCache() {
+        KerberosSettings settings = settings();
+        KerberosLogin.of(settings);
+        assertTrue(KerberosLogin.isCached(settings));
+
+        KerberosLogin.evictIdle(java.time.Instant.now().plus(java.time.Duration.ofMinutes(30)));
+        assertTrue(KerberosLogin.isCached(settings));
+
+        KerberosLogin.clear(); // lets the next eviction run now
+        KerberosLogin.of(settings);
+        KerberosLogin.evictIdle(java.time.Instant.now().plus(java.time.Duration.ofHours(2)));
+        assertFalse(KerberosLogin.isCached(settings));
+    }
+
+    /** With no KDC host, a domain controller DNS names that can't be reached is replaced by another one. */
+    @Test
+    void aDomainControllerFromDnsThatCantBeReachedIsReplacedByAnother() throws Exception {
+        int down = freePort();
+        KerberosLogin.dnsLookup = realm -> java.util.List.of(new KdcAddress("localhost", down), new KdcAddress("localhost", kdcPort));
+        KerberosSettings fromDns = KerberosSettings.of(CLIENT, Base64.getEncoder().encodeToString(clientKeytab), null, null);
+
+        assertEquals(2, KerberosLogin.of(fromDns).subject(SERVICE).getPrivateCredentials(KerberosTicket.class).size());
+    }
+
+    @Test
+    void noDomainControllerThroughDnsAsksForTheKdcHost() {
+        KerberosLogin.dnsLookup = realm -> java.util.List.of();
+        KerberosSettings fromDns = KerberosSettings.of(CLIENT, Base64.getEncoder().encodeToString(clientKeytab), null, null);
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> KerberosLogin.of(fromDns));
+        assertTrue(e.getMessage().contains("Fill in the KDC host"), e.getMessage());
     }
 
     @Test

@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Where a realm's KDC (in Active Directory: a domain controller) answers: the host given in the
@@ -20,31 +21,44 @@ record KdcAddress(String host, int port) {
 
     static final int DEFAULT_PORT = 88;
 
-    /** The KDC for a realm: {@code configured} as {@code host} or {@code host:port}, or found through DNS when null. */
-    static KdcAddress locate(String realm, String configured) {
-        if (configured != null) {
-            return parse(configured);
+    /** A host name, or an IPv4 address. */
+    private static final Pattern HOST_NAME = Pattern.compile("[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?");
+    /** An IPv6 address, written without its brackets. */
+    private static final Pattern IPV6 = Pattern.compile("[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*");
+
+    KdcAddress {
+        if (!isValidHost(host)) {
+            throw new IllegalArgumentException("KDC host '" + host + "' is not a host name or IP address.");
         }
-        List<KdcAddress> found = lookup(realm);
-        if (found.isEmpty()) {
-            throw new IllegalArgumentException("No domain controller found for realm " + realm
-                    + " through DNS (_kerberos._tcp." + realm.toLowerCase(Locale.ROOT)
-                    + "). Fill in the KDC host.");
-        }
-        return found.getFirst();
     }
 
+    /** A host as the KDC host field may hold it: a host name, an IPv4 address or an IPv6 address. */
+    static boolean isValidHost(String host) {
+        return host != null && (HOST_NAME.matcher(host).matches() || IPV6.matcher(host).matches());
+    }
+
+    /**
+     * The KDC in {@code value}: {@code host}, {@code host:port}, an IPv6 address, or {@code [address]:port}.
+     *
+     * @throws IllegalArgumentException when it is none of those
+     */
     static KdcAddress parse(String value) {
         String text = value.strip();
         // Why: an IPv6 address has colons of its own; only [address]:port carries a port
         if (text.startsWith("[")) {
             int close = text.indexOf(']');
+            if (close < 0) {
+                throw new IllegalArgumentException("KDC host '" + value + "' has a '[' without its ']'.");
+            }
             String host = text.substring(1, close);
             String rest = text.substring(close + 1);
-            return new KdcAddress(host, rest.startsWith(":") ? port(rest.substring(1), value) : DEFAULT_PORT);
+            if (!rest.isEmpty() && !rest.startsWith(":")) {
+                throw new IllegalArgumentException("KDC host '" + value + "' has text after its ']'.");
+            }
+            return new KdcAddress(host, rest.isEmpty() ? DEFAULT_PORT : port(rest.substring(1), value));
         }
         int colon = text.lastIndexOf(':');
-        if (colon > 0 && text.indexOf(':') == colon) {
+        if (colon >= 0 && text.indexOf(':') == colon) {
             return new KdcAddress(text.substring(0, colon), port(text.substring(colon + 1), value));
         }
         return new KdcAddress(text, DEFAULT_PORT);
@@ -85,6 +99,7 @@ record KdcAddress(String host, int port) {
             }
             return records.stream()
                     .sorted(Comparator.comparingInt(parts -> Integer.parseInt(parts[0])))
+                    .filter(parts -> isValidHost(stripDot(parts[3])))
                     .map(parts -> new KdcAddress(stripDot(parts[3]), Integer.parseInt(parts[2])))
                     .toList();
         } catch (NamingException | NumberFormatException e) {

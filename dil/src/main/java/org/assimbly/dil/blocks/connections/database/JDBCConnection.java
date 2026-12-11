@@ -55,7 +55,7 @@ public class JDBCConnection {
      */
     public Connection connect() throws SQLException {
         setFields();
-        return createDataSource().getConnection();
+        return createDataSource(false).getConnection();
     }
 
     /**
@@ -278,8 +278,13 @@ public class JDBCConnection {
     }
 
     private DataSource createDataSource() {
+        return createDataSource(true);
+    }
+
+    /** @param shared false for a connection test, whose Kerberos login is its own (see KerberosDataSource) */
+    private DataSource createDataSource(boolean shared) {
         if (kerberos != null) {
-            return new KerberosDataSource(driver, url, kerberos, servicePrincipal());
+            return new KerberosDataSource(driver, url, kerberos, servicePrincipal(), shared);
         }
         DriverManagerDataSource ds = new DriverManagerDataSource();
         ds.setDriverClassName(driver);

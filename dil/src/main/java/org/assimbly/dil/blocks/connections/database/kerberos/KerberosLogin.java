@@ -25,9 +25,11 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * The Kerberos login of one service account at one domain controller, done with Apache Kerby so
@@ -61,26 +63,73 @@ public final class KerberosLogin {
     // going to the KDC again
     static volatile Duration retryAfterFailure = Duration.ofSeconds(30);
 
+    // Why: the cache would otherwise keep every login it ever made, with its decrypted keytab: removed flows,
+    // replaced keytabs. One idle this long is dropped; a flow that comes back logs in again.
+    static volatile Duration evictAfterIdle = Duration.ofHours(1);
+    private static final Duration EVICTION_INTERVAL = Duration.ofMinutes(1);
+    private static volatile Instant lastEviction = Instant.MIN;
+
+    // Why: tests stand in for DNS
+    static volatile Function<String, List<KdcAddress>> dnsLookup = KdcAddress::lookup;
+
     private final KerberosSettings settings;
-    private final KdcAddress kdc;
-    private final KrbClient client;
+    /** The KDC comes from DNS: when it can't be reached, the realm's other domain controllers are tried. */
+    private final boolean kdcFromDns;
+    private KdcAddress kdc;
+    private KrbClient client;
+    private volatile Instant lastUsed = Instant.now();
 
     private TgtTicket tgt;
     private KerberosTicket jdkTgt;
     private final Map<String, KerberosTicket> serviceTickets = new HashMap<>();
 
-    private KerberosLoginException lastFailure;
-    private Instant retryAt = Instant.MIN;
+    /** The last failed login (TGT), answered again until it may be retried. */
+    private Failure loginFailure;
+    /** The last failed service ticket per service principal: one database's problem stays with that database. */
+    private final Map<String, Failure> serviceFailures = new HashMap<>();
+
+    private record Failure(KerberosLoginException exception, Instant retryAt) {
+
+        boolean pending(Instant now) {
+            return now.isBefore(retryAt);
+        }
+
+        KerberosLoginException again() {
+            return new KerberosLoginException(exception.getMessage(), exception);
+        }
+    }
 
     private KerberosLogin(KerberosSettings settings) {
         this.settings = settings;
-        this.kdc = KdcAddress.locate(settings.realm(), settings.kdcHost());
+        this.kdcFromDns = settings.kdcHost() == null;
+        this.kdc = kdcFromDns ? firstFromDns(settings.realm()) : KdcAddress.parse(settings.kdcHost());
         this.client = client(settings.realm(), kdc);
     }
 
     /** The login for these settings, shared with every connection that has the same account, keytab and KDC. */
     public static KerberosLogin of(KerberosSettings settings) {
-        return LOGINS.computeIfAbsent(settings.loginKey(), key -> new KerberosLogin(settings));
+        evictIdle(Instant.now());
+        KerberosLogin login = LOGINS.computeIfAbsent(settings.loginKey(), key -> new KerberosLogin(settings));
+        login.lastUsed = Instant.now();
+        return login;
+    }
+
+    /**
+     * A login of its own, outside the shared cache: for a connection test, which must neither get a
+     * failure the running flows had nor leave one for them, nor keep the keytab it was given.
+     */
+    public static KerberosLogin uncached(KerberosSettings settings) {
+        return new KerberosLogin(settings);
+    }
+
+    /** Drops the logins not used for {@link #evictAfterIdle}, at most once per {@link #EVICTION_INTERVAL}. */
+    static void evictIdle(Instant now) {
+        if (now.isBefore(lastEviction.plus(EVICTION_INTERVAL))) {
+            return;
+        }
+        lastEviction = now;
+        Instant idleSince = now.minus(evictAfterIdle);
+        LOGINS.values().removeIf(login -> login.lastUsed.isBefore(idleSince));
     }
 
     /**
@@ -95,44 +144,65 @@ public final class KerberosLogin {
     }
 
     private KerberosTicket serviceTicket(String servicePrincipal) throws KerberosLoginException {
-        if (lastFailure != null && Instant.now().isBefore(retryAt)) {
-            throw new KerberosLoginException(lastFailure.getMessage(), lastFailure);
+        // A valid ticket is used whatever failed since, for this database or another
+        KerberosTicket cached = serviceTickets.get(servicePrincipal);
+        if (tgt != null && !expiresSoon(jdkTgt) && cached != null && !expiresSoon(cached)) {
+            return cached;
+        }
+        if (tgt == null || expiresSoon(jdkTgt)) {
+            if (loginFailure != null && loginFailure.pending(Instant.now())) {
+                throw loginFailure.again();
+            }
+            try {
+                loginWithKeytab();
+                loginFailure = null;
+            } catch (KerberosLoginException e) {
+                loginFailure = new Failure(e, Instant.now().plus(retryAfterFailure));
+                warn(e);
+                throw e;
+            }
+        }
+        KerberosTicket ticket = serviceTickets.get(servicePrincipal);
+        if (ticket != null && !expiresSoon(ticket)) {
+            return ticket;
+        }
+        Failure failed = serviceFailures.get(servicePrincipal);
+        if (failed != null && failed.pending(Instant.now())) {
+            throw failed.again();
         }
         try {
-            KerberosTicket ticket = fetchServiceTicket(servicePrincipal);
-            lastFailure = null;
+            ticket = requestServiceTicket(servicePrincipal);
+            serviceFailures.remove(servicePrincipal);
             return ticket;
         } catch (KerberosLoginException e) {
-            lastFailure = e;
-            retryAt = Instant.now().plus(retryAfterFailure);
-            // Why: the flow's own error only says the connection failed; this is where the reason is known
-            if (RepeatedWarnings.shouldLog(settings.loginKey(), e.getMessage(), Instant.now())) {
-                log.warn("Windows authentication failed: {}", e.getMessage());
-            }
+            serviceFailures.put(servicePrincipal, new Failure(e, Instant.now().plus(retryAfterFailure)));
+            warn(e);
             throw e;
         }
     }
 
-    private KerberosTicket fetchServiceTicket(String servicePrincipal) throws KerberosLoginException {
-        if (tgt == null || expiresSoon(jdkTgt)) {
-            loginWithKeytab();
+    /** Why: the flow's own error only says the connection failed; this is where the reason is known. */
+    private void warn(KerberosLoginException e) {
+        if (RepeatedWarnings.shouldLog(settings.loginKey(), e.getMessage(), Instant.now())) {
+            log.warn("Windows authentication failed: {}", e.getMessage());
         }
-        KerberosTicket ticket = serviceTickets.get(servicePrincipal);
-        if (ticket == null || expiresSoon(ticket)) {
-            checkReachable();
-            try {
-                SgtTicket sgt;
-                synchronized (KDC_REQUESTS) {
-                    sgt = client.requestSgt(tgt, servicePrincipal);
-                }
-                ticket = KerberosTickets.toJdk(sgt, settings.principal());
-            } catch (KrbException e) {
-                throw new KerberosLoginException(describe(e, servicePrincipal), e);
+    }
+
+    private KerberosTicket requestServiceTicket(String servicePrincipal) throws KerberosLoginException {
+        reachableKdc();
+        KerberosTicket ticket;
+        try {
+            SgtTicket sgt;
+            synchronized (KDC_REQUESTS) {
+                sgt = client.requestSgt(tgt, servicePrincipal);
             }
-            serviceTickets.put(servicePrincipal, ticket);
-            log.info("Kerberos service ticket obtained for {} as {}, valid until {}", servicePrincipal,
-                    settings.principal(), ticket.getEndTime());
+            ticket = KerberosTickets.toJdk(sgt, settings.principal());
+        } catch (KrbException e) {
+            throw new KerberosLoginException(describe(e, servicePrincipal), e);
         }
+        serviceTickets.put(servicePrincipal, ticket);
+        log.info("Kerberos service ticket obtained for {} as {}, valid until {}", servicePrincipal,
+                settings.principal(), ticket.getEndTime());
         return ticket;
     }
 
@@ -140,7 +210,7 @@ public final class KerberosLogin {
         // Why: Kerby reads a keytab only from a file; this one lives only for the login, readable by the runtime alone
         Path keytabFile = null;
         try {
-            checkReachable();
+            reachableKdc();
             keytabFile = privateTempFile();
             Files.write(keytabFile, settings.keytab());
 
@@ -154,6 +224,7 @@ public final class KerberosLogin {
             }
             jdkTgt = KerberosTickets.toJdk(tgt, settings.principal());
             serviceTickets.clear();
+            serviceFailures.clear();
             log.info("Kerberos login as {} at {}, valid until {}", settings.principal(), kdc, jdkTgt.getEndTime());
         } catch (KrbException e) {
             throw new KerberosLoginException(describe(e, null), e);
@@ -170,15 +241,50 @@ public final class KerberosLogin {
         }
     }
 
-    /** Fails fast, before taking the KDC_REQUESTS lock, when the KDC can't be connected to. */
-    private void checkReachable() throws KerberosLoginException {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(kdc.host(), kdc.port()), kdcConnectTimeoutMillis);
-        } catch (IOException e) {
-            throw new KerberosLoginException("Kerberos login as " + settings.principal() + " at domain controller " + kdc
-                    + " failed: it can't be reached on that port (" + e.getMessage() + ")."
-                    + " Check that the domain controller can be reached on that port.", e);
+    /**
+     * Fails fast, before taking the KDC_REQUESTS lock, when the KDC can't be connected to. A KDC found
+     * through DNS that can't be reached is replaced by another domain controller of the realm, looked up
+     * again, so a domain controller down for maintenance doesn't stop the login.
+     */
+    private void reachableKdc() throws KerberosLoginException {
+        IOException unreachable = connect(kdc);
+        if (unreachable == null) {
+            return;
         }
+        if (kdcFromDns) {
+            for (KdcAddress candidate : dnsLookup.apply(settings.realm())) {
+                if (!candidate.equals(kdc) && connect(candidate) == null) {
+                    log.info("Domain controller {} can't be reached; {} logs in at {} instead", kdc,
+                            settings.principal(), candidate);
+                    kdc = candidate;
+                    client = client(settings.realm(), candidate);
+                    return;
+                }
+            }
+        }
+        throw new KerberosLoginException("Kerberos login as " + settings.principal() + " at domain controller " + kdc
+                + " failed: it can't be reached on that port (" + unreachable.getMessage() + ")."
+                + " Check that the domain controller can be reached on that port.", unreachable);
+    }
+
+    /** Null when a connection to {@code address} could be made, else why not. */
+    private static IOException connect(KdcAddress address) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(address.host(), address.port()), kdcConnectTimeoutMillis);
+            return null;
+        } catch (IOException e) {
+            return e;
+        }
+    }
+
+    private static KdcAddress firstFromDns(String realm) {
+        List<KdcAddress> found = dnsLookup.apply(realm);
+        if (found.isEmpty()) {
+            throw new IllegalArgumentException("No domain controller found for realm " + realm
+                    + " through DNS (_kerberos._tcp." + realm.toLowerCase(java.util.Locale.ROOT)
+                    + "). Fill in the KDC host.");
+        }
+        return found.getFirst();
     }
 
     private static boolean expiresSoon(KerberosTicket ticket) {
@@ -216,6 +322,11 @@ public final class KerberosLogin {
      * realm section only from a krb5.conf file, so this one lives just while it is read; it holds no secret.
      */
     private static void addRealm(KrbConfig config, String realm, KdcAddress kdc) {
+        // Both are checked where they come in; checked again because they are written into a config file
+        if (!KerberosSettings.REALM.matcher(realm).matches() || !KdcAddress.isValidHost(kdc.host())) {
+            log.debug("No realm section for {}: the realm or KDC host has characters a krb5.conf can't take", realm);
+            return;
+        }
         Path file = null;
         try {
             file = Files.createTempFile("assimbly-realm-", ".conf");
@@ -275,5 +386,11 @@ public final class KerberosLogin {
     static void clear() {
         LOGINS.clear();
         RepeatedWarnings.clear();
+        lastEviction = Instant.MIN;
+    }
+
+    /** Whether {@code settings} has a login in the shared cache, for tests. */
+    static boolean isCached(KerberosSettings settings) {
+        return LOGINS.containsKey(settings.loginKey());
     }
 }

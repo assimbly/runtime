@@ -134,4 +134,17 @@ class KerberosSettingsTest {
         keytab.store(out);
         return out.toByteArray();
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"svc@CORP.TEST }", "svc@CORP TEST", "svc@CORP.TEST{", "svc@.CORP"})
+    void aRealmAKrb5ConfCantTakeIsRefused(String principal) {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> KerberosSettings.of(principal, "BQI=", null, null));
+    }
+
+    @org.junit.jupiter.api.Test
+    void aRealmWithALineBreakIsRefused() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> KerberosSettings.of("svc@CORP.TEST\n[realms]", "BQI=", null, null));
+    }
 }

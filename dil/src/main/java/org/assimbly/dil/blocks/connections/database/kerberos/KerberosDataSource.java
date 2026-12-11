@@ -23,16 +23,32 @@ public class KerberosDataSource extends AbstractDataSource {
     private static final Logger log = LoggerFactory.getLogger(KerberosDataSource.class);
 
     private final String url;
-    private final String principal;
-    private final KerberosLogin login;
+    private final KerberosSettings settings;
     private final String servicePrincipal;
+    /** A login of its own (a connection test), or null to use the shared one for these settings. */
+    private final KerberosLogin ownLogin;
 
+    /** A step's data source: it shares the login of its account, keytab and KDC with the other steps. */
     public KerberosDataSource(String driverClassName, String url, KerberosSettings settings, String servicePrincipal) {
+        this(driverClassName, url, settings, servicePrincipal, true);
+    }
+
+    /**
+     * @param shared false for a connection test: a login of its own, so the test neither gets a failure
+     *               the flows had nor leaves one for them
+     */
+    public KerberosDataSource(String driverClassName, String url, KerberosSettings settings, String servicePrincipal,
+            boolean shared) {
         loadDriver(driverClassName);
         this.url = url;
-        this.principal = settings.principal();
-        this.login = KerberosLogin.of(settings);
+        this.settings = settings;
         this.servicePrincipal = servicePrincipal;
+        this.ownLogin = shared ? null : KerberosLogin.uncached(settings);
+    }
+
+    // Why: looked up for each connection, not kept, so the cache can drop a login its flows stopped using
+    private KerberosLogin login() {
+        return ownLogin != null ? ownLogin : KerberosLogin.of(settings);
     }
 
     /** The connection properties that make the SQL Server driver use the tickets of the current subject. */
@@ -47,15 +63,17 @@ public class KerberosDataSource extends AbstractDataSource {
 
     @Override
     public Connection getConnection() throws SQLException {
-        Subject subject = login.subject(servicePrincipal);
+        Subject subject = login().subject(servicePrincipal);
         try {
             return Subject.callAs(subject, () -> DriverManager.getConnection(url, driverProperties(servicePrincipal)));
         } catch (CompletionException e) {
             SQLException failure = e.getCause() instanceof SQLException sqlException ? sqlException
                     : new SQLException(e.getCause() == null ? e.getMessage() : e.getCause().getMessage(), e.getCause());
             // Why: the step's error only says no connection was obtained; SQL Server's reason is here
-            if (RepeatedWarnings.shouldLog(url + '\u0000' + principal, String.valueOf(failure.getMessage()), Instant.now())) {
-                log.warn("Windows authentication to SQL Server {} as {} failed: {}", servicePrincipal, principal,
+            // Keyed on the SQL state and error code too; RepeatedWarnings drops the driver's ClientConnectionId
+            String kind = failure.getSQLState() + " " + failure.getErrorCode() + " " + failure.getMessage();
+            if (RepeatedWarnings.shouldLog(url + '\u0000' + settings.principal(), kind, Instant.now())) {
+                log.warn("Windows authentication to SQL Server {} as {} failed: {}", servicePrincipal, settings.principal(),
                         failure.getMessage());
             }
             throw failure;

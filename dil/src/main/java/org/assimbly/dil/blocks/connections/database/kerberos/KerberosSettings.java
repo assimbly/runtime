@@ -12,6 +12,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * The Windows authentication (Kerberos) settings of one database connection: the service account's
@@ -35,6 +36,9 @@ public record KerberosSettings(String principal, byte[] keytab, String kdcHost, 
         spnHost = blankToNull(spnHost);
     }
 
+    /** A realm as Active Directory names one: its DNS domain in capitals. */
+    static final Pattern REALM = Pattern.compile("[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?");
+
     /**
      * The settings from a connection's keys. The keytab comes as base64, possibly as a data URL the
      * way a browser reads a file. Fails with a message for the user when a value is missing or the
@@ -49,6 +53,10 @@ public record KerberosSettings(String principal, byte[] keytab, String kdcHost, 
         if (at <= 0 || at == trimmedPrincipal.length() - 1) {
             throw new IllegalArgumentException("Principal '" + trimmedPrincipal
                     + "' has no realm: write it as account@REALM, for example svc_flux@CORP.EXAMPLE.COM.");
+        }
+        if (!REALM.matcher(trimmedPrincipal.substring(at + 1)).matches()) {
+            throw new IllegalArgumentException("Principal '" + trimmedPrincipal
+                    + "' has an invalid realm: use letters, digits, dots and dashes, for example CORP.EXAMPLE.COM.");
         }
         if (isBlank(keytabBase64)) {
             throw new IllegalArgumentException("Windows authentication needs a keytab file.");
