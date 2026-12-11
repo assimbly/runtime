@@ -1,9 +1,8 @@
 package org.assimbly.dil.blocks.connections;
 
-import org.assimbly.dil.blocks.connections.ai.LangChain4jAgentConnection;
-import org.assimbly.dil.blocks.connections.ai.LangChain4jConnection;
+import org.assimbly.dil.blocks.connections.ai.AiAgentConnection;
 import org.assimbly.dil.blocks.connections.ai.LangChain4jWebSearchConnection;
-import org.assimbly.dil.blocks.connections.ai.SpringAiConnection;
+import org.assimbly.dil.blocks.connections.ai.AiChatConnection;
 import org.assimbly.dil.blocks.connections.auth.BasicAuthentication;
 import org.assimbly.dil.blocks.connections.auth.MutualSSL;
 import org.assimbly.dil.blocks.connections.broker.*;
@@ -79,8 +78,8 @@ public class Connection {
             case "rabbitmq", "spring-rabbitmq" ->
                     new RabbitMQConnection(context, decryptedProperties, connectionId, "spring-rabbitmq").start();
 
-            case "springai", "springaichat", "springai-chat" ->
-                    new SpringAiConnection(context, decryptedProperties, connectionId).start();
+            case "ai-chat" ->
+                    new AiChatConnection(context, decryptedProperties, connectionId).start();
 
             case "ibmq" ->
                     new IBMMQConnection(context, decryptedProperties, connectionId, connectionType).start();
@@ -103,11 +102,8 @@ public class Connection {
             case "imaps" ->
                     log.debug("Imaps connection will be configured on the component");
 
-            case "langchain4jchat" ->
-                    new LangChain4jConnection(context, decryptedProperties, connectionId).start();
-
-            case "langchain4jagent" ->
-                    new LangChain4jAgentConnection(context, decryptedProperties, connectionId).start();
+            case "ai-agent" ->
+                    new AiAgentConnection(context, decryptedProperties, connectionId).start();
 
             case "langchain4j-web-search" ->
                     new LangChain4jWebSearchConnection(context, decryptedProperties, connectionId).start();

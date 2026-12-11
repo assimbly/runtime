@@ -8,7 +8,7 @@ import com.google.genai.Client;
 import org.springframework.ai.google.genai.GoogleGenAiChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 
-public class SpringAiConnection {
+public class AiChatConnection {
 
     protected Logger log = LoggerFactory.getLogger(getClass());
 
@@ -20,7 +20,7 @@ public class SpringAiConnection {
     private String modelName;
     private String temperature;
 
-    public SpringAiConnection(CamelContext context, EncryptableProperties properties, String connectionId) {
+    public AiChatConnection(CamelContext context, EncryptableProperties properties, String connectionId) {
         this.context = context;
         this.properties = properties;
         this.connectionId = connectionId;
