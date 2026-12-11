@@ -585,13 +585,7 @@ public class RouteTemplate {
     }
 
     private boolean templateExists(String templateName) {
-        String fullTemplateName = templateName + ".kamelet.yaml";
-        if (CustomKameletCatalog.getNames().contains(fullTemplateName)) {
-            return true;
-        }
-        String altName = templateName.replace("langchain4j-", "langchain4j")
-                                     .replace("spring-ai-", "springai") + ".kamelet.yaml";
-        return CustomKameletCatalog.getNames().contains(altName);
+        return CustomKameletCatalog.getNames().contains(templateName + ".kamelet.yaml");
     }
 
     private void createTemplatedRoutes(){

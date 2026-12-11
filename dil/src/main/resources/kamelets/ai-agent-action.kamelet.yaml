@@ -1,14 +1,14 @@
 apiVersion: "camel.apache.org/v1"
 kind: "Kamelet"
 metadata:
-  name: "langchain4jagent-action"
+  name: "ai-agent-action"
   labels:
     camel.apache.org/kamelet.type: "action"
 
 spec:
   definition:
-    title: "langchain4jagent action"
-    description: "agent component for langchain4j"
+    title: "AI Agent Action"
+    description: "AI Agent component with tool calling, memory, and structured JSON output"
     type: "object"
     properties:
       agent:
@@ -22,7 +22,7 @@ spec:
         default: ""
       tags:
         title: "Tags"
-        description: "Tags for discovering and calling Camel route tools (LangChain4j Tools / Function Calling)"
+        description: "Tags for discovering and calling Camel route tools (AI Tools / Function Calling)"
         type: "string"
         default: ""
       systemMessage:
@@ -137,4 +137,3 @@ spec:
           - to:
               disabled: "{{sink}}"
               uri: "{{out}}"
-              
