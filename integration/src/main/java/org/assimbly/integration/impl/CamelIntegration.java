@@ -1176,8 +1176,16 @@ public class CamelIntegration extends BaseIntegration {
 
     @Override
     public ValidationErrorMessage validateUrl(String url) {
+        // Why: decrypted values go into the url as they are, without url-encoding, as when a flow's step is loaded.
+        // So the url tested is the url the flow calls: a secret with & # ? or a space changes both the same way.
+        String resolvedUrl;
+        try {
+            resolvedUrl = decryptEmbeddedValues(url, "httpUrl", flowManager.getEncryptionUtil());
+        } catch (IllegalStateException e) {
+            return new ValidationErrorMessage(e.getMessage());
+        }
         UrlValidator urlValidator = new UrlValidator();
-        return urlValidator.validate(url);
+        return urlValidator.validate(resolvedUrl);
     }
 
     @Override
@@ -1188,13 +1196,86 @@ public class CamelIntegration extends BaseIntegration {
 
     @Override
     public ValidationErrorMessage validateFtp(FtpSettings ftpSettings) throws IOException {
+        if (ftpSettings == null) {
+            return new ValidationErrorMessage("No FTP connection to test.");
+        }
+        FtpSettings resolved;
+        try {
+            resolved = copyWithDecryptedSecrets(ftpSettings, flowManager.getEncryptionUtil());
+        } catch (IllegalStateException e) {
+            return new ValidationErrorMessage(e.getMessage());
+        }
         FtpValidator ftpValidator = new FtpValidator();
-        return ftpValidator.validate(ftpSettings);
+        return ftpValidator.validate(resolved);
     }
 
     @Override
     public ValidationErrorMessage validateJdbcConnection(JdbcConnectionSettings settings) {
-        return new JdbcConnectionValidator().validate(settings);
+        if (settings == null) {
+            return new JdbcConnectionValidator().validate(null);
+        }
+        JdbcConnectionSettings resolved;
+        try {
+            resolved = copyWithDecryptedSecrets(settings, flowManager.getEncryptionUtil());
+        } catch (IllegalStateException e) {
+            return new ValidationErrorMessage(e.getMessage());
+        }
+        return new JdbcConnectionValidator().validate(resolved);
+    }
+
+    /** Copies every field of FtpSettings, so a field added there must be copied here too (the tests check this). */
+    static FtpSettings copyWithDecryptedSecrets(FtpSettings source, EncryptionUtil encryptionUtil) {
+        FtpSettings copy = new FtpSettings();
+        copy.setUser(source.getUser());
+        copy.setHost(source.getHost());
+        copy.setPort(source.getPort());
+        copy.setProtocol(source.getProtocol());
+        copy.setImplicit(source.getImplicit());
+        copy.setPkf(source.getPkf());
+        copy.setPwd(decryptField(source.getPwd(), "pwd", encryptionUtil));
+        copy.setPkfd(decryptField(source.getPkfd(), "pkfd", encryptionUtil));
+        return copy;
+    }
+
+    /** Copies every field of JdbcConnectionSettings, so a field added there must be copied here too (the tests check this). */
+    static JdbcConnectionSettings copyWithDecryptedSecrets(JdbcConnectionSettings source, EncryptionUtil encryptionUtil) {
+        JdbcConnectionSettings copy = new JdbcConnectionSettings();
+        copy.setDbtype(source.getDbtype());
+        copy.setDbname(source.getDbname());
+        copy.setHost(source.getHost());
+        copy.setPort(source.getPort());
+        copy.setUsername(source.getUsername());
+        copy.setPassword(decryptField(source.getPassword(), "password", encryptionUtil));
+        copy.setAuthentication(source.getAuthentication());
+        copy.setPrincipal(source.getPrincipal());
+        copy.setKeytab(decryptField(source.getKeytab(), "keytab", encryptionUtil));
+        copy.setKdcHost(source.getKdcHost());
+        copy.setSpnHost(source.getSpnHost());
+        return copy;
+    }
+
+    static String decryptField(String value, String fieldName, EncryptionUtil encryptionUtil) {
+        if (value == null || !value.startsWith(EncryptionUtil.ENCODE_PREFIX) || !value.endsWith(EncryptionUtil.ENCODE_SUFFIX)) {
+            return value;
+        }
+        return decryptToken(value, fieldName, encryptionUtil);
+    }
+
+    static String decryptEmbeddedValues(String value, String fieldName, EncryptionUtil encryptionUtil) {
+        return EncryptionUtil.replaceEncryptedValues(value, encrypted -> decryptToken(encrypted, fieldName, encryptionUtil));
+    }
+
+    private static String decryptToken(String encrypted, String fieldName, EncryptionUtil encryptionUtil) {
+        if (encryptionUtil == null) {
+            throw new IllegalStateException("Could not decrypt '" + fieldName + "': no encryption key is set.");
+        }
+        try {
+            return encryptionUtil.decrypt(encrypted);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            // Why: the cause tells a wrong key ("Decryption failed") from a malformed value ("Invalid encrypted text format"). Never log the value.
+            log.warn("Could not decrypt '{}' for validation", fieldName, e);
+            throw new IllegalStateException("Could not decrypt '" + fieldName + "'.", e);
+        }
     }
 
     @Override

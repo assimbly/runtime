@@ -1,5 +1,9 @@
 package org.assimbly.dil.validation.beans;
 
+/**
+ * An FTP or SFTP connection to test.
+ * A new field must also be copied in CamelIntegration.copyWithDecryptedSecrets, or validation drops it.
+ */
 public class FtpSettings {
 
     private String user;
