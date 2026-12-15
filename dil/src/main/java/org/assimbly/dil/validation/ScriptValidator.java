@@ -44,6 +44,25 @@ public class ScriptValidator {
     private static final String XSLT_URI = "xslt-saxon:xslt/script-placeholder.xsl?allowTemplateFromHeader=true&saxonExtensionFunctions=#uuid-function";
     private static final String XSLT_HEADER = "CamelXsltStylesheet";
 
+    /**
+     * The velocity-action and mustache-action kamelets render the Step's template, saved as a resource; here the
+     * template comes in a header instead, so the placeholder resource is never read.
+     */
+    private static final String VELOCITY_URI = "velocity:script-placeholder.vm?allowTemplateFromHeader=true";
+    private static final String VELOCITY_HEADER = "CamelVelocityTemplate";
+    private static final String MUSTACHE_URI = "mustache:script-placeholder.mustache?allowTemplateFromHeader=true";
+    private static final String MUSTACHE_HEADER = "CamelMustacheTemplate";
+
+    /** The languages run by sending the message to their component with the script as template header. */
+    private static final Map<String, TemplateEndpoint> TEMPLATE_LANGUAGES = Map.of(
+            "jslt", new TemplateEndpoint(JSLT_URI, JSLT_HEADER),
+            "xslt", new TemplateEndpoint(XSLT_URI, XSLT_HEADER),
+            "velocity", new TemplateEndpoint(VELOCITY_URI, VELOCITY_HEADER),
+            "mustache", new TemplateEndpoint(MUSTACHE_URI, MUSTACHE_HEADER)
+    );
+
+    private record TemplateEndpoint(String uri, String header) {}
+
     public EvaluationResponse validate(EvaluationRequest evaluationRequest) {
 
         if (evaluationRequest == null) {
@@ -61,7 +80,7 @@ public class ScriptValidator {
         }
 
         String language = scriptDto.getLanguage() == null ? "" : scriptDto.getLanguage().toLowerCase(Locale.ROOT);
-        if (!language.equals("groovy") && !language.equals("jslt") && !language.equals("xslt") && !CAMEL_LANGUAGES.containsKey(language)) {
+        if (!language.equals("groovy") && !TEMPLATE_LANGUAGES.containsKey(language) && !CAMEL_LANGUAGES.containsKey(language)) {
             return createBadRequestResponse(exchangeDto, "Unsupported scripting language: '" + scriptDto.getLanguage() + "'");
         }
 
@@ -76,11 +95,13 @@ public class ScriptValidator {
 
             Exchange exchange = ExchangeMarshaller.unmarshall(exchangeDto, context);
 
-            switch (language) {
-                case "groovy" -> GroovySandboxExecutor.execute(scriptDto.getScript(), exchange);
-                case "jslt" -> transform(context, exchange, JSLT_URI, JSLT_HEADER, scriptDto.getScript());
-                case "xslt" -> transform(context, exchange, XSLT_URI, XSLT_HEADER, scriptDto.getScript());
-                default -> evaluate(context, exchange, CAMEL_LANGUAGES.get(language), scriptDto.getScript());
+            if (language.equals("groovy")) {
+                GroovySandboxExecutor.execute(scriptDto.getScript(), exchange);
+            } else if (TEMPLATE_LANGUAGES.containsKey(language)) {
+                TemplateEndpoint endpoint = TEMPLATE_LANGUAGES.get(language);
+                transform(context, exchange, endpoint.uri(), endpoint.header(), scriptDto.getScript());
+            } else {
+                evaluate(context, exchange, CAMEL_LANGUAGES.get(language), scriptDto.getScript());
             }
 
             return createOKRequestResponse(ExchangeMarshaller.marshall(exchange), exchange.getIn().getBody(String.class));
@@ -101,7 +122,7 @@ public class ScriptValidator {
         }
     }
 
-    /** What the jslt-script and xslt-script kamelets do: send the message to the component with the script as template header. */
+    /** What the jslt-script, xslt-script, velocity-action and mustache-action kamelets do: send the message to the component with the script as template header. */
     private void transform(CamelContext context, Exchange exchange, String uri, String templateHeader, String script) throws Exception {
         exchange.getIn().setHeader(templateHeader, script);
         try (ProducerTemplate template = context.createProducerTemplate()) {

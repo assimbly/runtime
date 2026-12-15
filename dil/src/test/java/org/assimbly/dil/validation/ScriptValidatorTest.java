@@ -82,6 +82,28 @@ class ScriptValidatorTest {
     }
 
     @Test
+    void velocity() {
+        assertOk("Hello world", run("velocity", "Hello world", null));
+        assertOk("Hello Velocity", run("velocity", "Hello ${body}", "Velocity"));
+
+        ExchangeDto exchange = new ExchangeDto(Map.of(), Map.of("name", "header"), "body");
+        EvaluationResponse response = validator.validate(new EvaluationRequest(exchange, new ScriptDto("velocity", "$body and $headers.name")));
+        assertOk("body and header", response);
+        assertFalse(response.getExchange().getHeaders().containsKey("CamelVelocityTemplate"));
+    }
+
+    @Test
+    void mustache() {
+        assertOk("Hello world", run("mustache", "Hello world", null));
+        assertOk("Hello Mustache", run("mustache", "Hello {{body}}", "Mustache"));
+
+        ExchangeDto exchange = new ExchangeDto(Map.of(), Map.of("name", "header"), "body");
+        EvaluationResponse response = validator.validate(new EvaluationRequest(exchange, new ScriptDto("mustache", "{{body}} and {{headers.name}}")));
+        assertOk("body and header", response);
+        assertFalse(response.getExchange().getHeaders().containsKey("CamelMustacheTemplate"));
+    }
+
+    @Test
     void transformationsAskForASampleBody() {
         EvaluationResponse jslt = run("jslt", "{\n  \"message\": \"Hello world\"\n}", null);
         assertEquals(-1, jslt.getCode());
@@ -113,6 +135,8 @@ class ScriptValidatorTest {
         assertError(run("python", "1 +", null));
         assertError(run("jslt", "{ \"a\": ", "{}"));
         assertError(run("xslt", "<xsl:stylesheet", "<root/>"));
+        assertError(run("velocity", "#if(", null));
+        assertError(run("mustache", "{{#section}}", null));
     }
 
     @Test
