@@ -22,6 +22,7 @@ import org.assimbly.dil.blocks.beans.*;
 import org.assimbly.dil.blocks.processors.*;
 
 import org.assimbly.dil.listener.TriggerMisfireWatchdog;
+import org.assimbly.util.Settings;
 import org.assimbly.util.mail.AttachmentAttacher;
 import org.eclipse.jetty.server.SecureRequestCustomizer;
 import org.eclipse.jetty.util.thread.VirtualThreadPool;
@@ -96,8 +97,8 @@ public class ConfigManager {
             Scheduler scheduler = quartzComponent.getScheduler();
 
             if (scheduler != null) {
-                long misfireThresholdMs = Long.parseLong(System.getenv().getOrDefault("QUARTZ_MISFIRE_THRESHOLD", "60000"));
-                long watchdogIntervalMs = Long.parseLong(System.getenv().getOrDefault("QUARTZ_MISFIRE_WATCHDOG_INTERVAL", "5000"));
+                long misfireThresholdMs = Long.parseLong(Settings.get(Settings.QUARTZ_MISFIRE_THRESHOLD, "60000"));
+                long watchdogIntervalMs = Long.parseLong(Settings.get(Settings.QUARTZ_MISFIRE_WATCHDOG_INTERVAL, "5000"));
                 stopTriggerMisfireWatchdog();
                 triggerMisfireWatchdog = new TriggerMisfireWatchdog(scheduler, misfireThresholdMs, watchdogIntervalMs);
                 triggerMisfireWatchdog.start();
@@ -226,8 +227,8 @@ public class ConfigManager {
 
         QuartzComponent quartz = context.getComponent("quartz", QuartzComponent.class);
         quartz.setProperties(Map.of(
-                "org.quartz.threadPool.threadCount", System.getenv().getOrDefault("QUARTZ_THREAD_COUNT", "10"),
-                "org.quartz.jobStore.misfireThreshold", System.getenv().getOrDefault("QUARTZ_MISFIRE_THRESHOLD", "60000")
+                "org.quartz.threadPool.threadCount", Settings.get(Settings.QUARTZ_THREAD_COUNT, "10"),
+                "org.quartz.jobStore.misfireThreshold", Settings.get(Settings.QUARTZ_MISFIRE_THRESHOLD, "60000")
         ));
 
         // Add bean/processors and other custom classes to the registry

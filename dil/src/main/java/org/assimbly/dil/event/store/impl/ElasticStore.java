@@ -7,6 +7,7 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.client.*;
 import org.assimbly.dil.event.domain.Store;
+import org.assimbly.util.Settings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,8 +42,8 @@ public final class ElasticStore {
         String usernameEnvVar = store.getUsernameEnv();
         String passwordEnvVar = store.getPasswordEnv();
 
-        String username = usernameEnvVar != null ? System.getenv(usernameEnvVar) : null;
-        String password = passwordEnvVar != null ? System.getenv(passwordEnvVar) : null;
+        String username = usernameEnvVar != null ? Settings.get(usernameEnvVar) : null;
+        String password = passwordEnvVar != null ? Settings.get(passwordEnvVar) : null;
 
         // compareAndSet: only the first thread to win the race builds the client
         if (CLIENT_REF.get() == null) {

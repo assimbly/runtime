@@ -11,6 +11,7 @@ import org.assimbly.dil.event.domain.MessageEvent;
 import org.assimbly.dil.event.domain.Store;
 import org.assimbly.dil.event.store.StoreManager;
 import org.assimbly.dil.event.util.EventUtil;
+import org.assimbly.util.Settings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,7 +37,6 @@ public class StepCollector extends EventNotifierSupport {
     private final String flowId;
     private final String flowVersion;
 
-    private static final String MSG_COLLECTOR_LIMIT_BODY_LENGTH = "MSG_COLLECTOR_LIMIT_BODY_LENGTH";
     private static final int MSG_COLLECTOR_DEFAULT_LIMIT_BODY_LENGTH = 250000;
 
     private static final String BREADCRUMB_ID_HEADER = "breadcrumbId";
@@ -52,8 +52,8 @@ public class StepCollector extends EventNotifierSupport {
     public static final String EXCHANGE_PATTERN_PROPERTY = "ExchangePattern";
     public static final String PREVIOUS_STEP_ID_PROPERTY = "PreviousStepId";
 
-    private static final String BLACKLISTED_ROUTES_PARTS = "BLACKLISTED_ROUTES_PARTS";
     private static final String[] blacklistedRoutesParts = getBlacklistedRoutesParts();
+    private static final int limitBodyLength = getLimitBodyLength();
 
     private static final Charset CHARSET = StandardCharsets.UTF_8;
 
@@ -201,8 +201,6 @@ public class StepCollector extends EventNotifierSupport {
     public String getBodyToStoreOnEvent(byte[] body,String bodyType) {
 
         try {
-            int limitBodyLength = getLimitBodyLength();
-
             if (body == null || body.length == 0) {
                 return "<empty>";
             } else if (body.length <= limitBodyLength) {
@@ -241,9 +239,9 @@ public class StepCollector extends EventNotifierSupport {
         return handled != null;
     }
 
-    private int getLimitBodyLength() {
+    private static int getLimitBodyLength() {
         try {
-            String bodyLength = System.getenv(MSG_COLLECTOR_LIMIT_BODY_LENGTH);
+            String bodyLength = Settings.get(Settings.MSG_COLLECTOR_LIMIT_BODY_LENGTH);
             return Integer.parseInt(bodyLength);
         } catch (Exception _) {
             return MSG_COLLECTOR_DEFAULT_LIMIT_BODY_LENGTH;
@@ -275,7 +273,7 @@ public class StepCollector extends EventNotifierSupport {
         String[] blacklistedRoutesParts = {};
 
         try {
-            String blacklistedRoutesPartsStr = System.getenv(BLACKLISTED_ROUTES_PARTS);
+            String blacklistedRoutesPartsStr = Settings.get(Settings.BLACKLISTED_ROUTES_PARTS);
             if(blacklistedRoutesPartsStr!=null) {
                 blacklistedRoutesParts = blacklistedRoutesPartsStr.split(",");
             }

@@ -1,6 +1,7 @@
 package org.assimbly.dil.store;
 
 import org.assimbly.util.BaseDirectory;
+import org.assimbly.util.Settings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -13,7 +14,7 @@ public class DILStoreFactory {
 
     private static final Logger log = LoggerFactory.getLogger(DILStoreFactory.class);
 
-    private static final String ASSIMBLY_CACHE_PROPERTY = System.getenv("ASSIMBLY_CACHE");
+    private static final String ASSIMBLY_CACHE_PROPERTY = Settings.get(Settings.CACHE);
 
     public static DILStore create() {
 

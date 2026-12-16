@@ -1,5 +1,6 @@
 package org.assimbly.integration.impl.manager;
 
+import org.assimbly.util.Settings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,7 +15,6 @@ public class StartupManager {
 
     protected static final Logger log = LoggerFactory.getLogger(StartupManager.class);
 
-    private static final String DEPENDENCY_HEALTH_URLS_ENV = "DEPENDENCY_HEALTH_URLS";
     private static final int DEPENDENCY_MAX_RETRIES = 60;   // 60 × 5s = 5 min total
     private static final int DEPENDENCY_RETRY_DELAY_MS = 5_000;
 
@@ -93,7 +93,7 @@ public class StartupManager {
     }
 
     private List<String> getDependencyHealthUrls() {
-        String env = System.getenv(DEPENDENCY_HEALTH_URLS_ENV);
+        String env = Settings.get(Settings.DEPENDENCY_HEALTH_URLS);
         if (env == null || env.isBlank()) {
             return List.of();
         }
