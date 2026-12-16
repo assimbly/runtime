@@ -73,6 +73,32 @@ class SettingsTest {
         }
     }
 
+    @Test
+    void usesAValueAsWrittenWithoutResolvingPlaceholders() {
+        SpringApplication application = new SpringApplication(EmptyConfiguration.class);
+        application.setWebApplicationType(WebApplicationType.NONE);
+        application.setBannerMode(Banner.Mode.OFF);
+        application.setLogStartupInfo(false);
+
+        try (ConfigurableApplicationContext _ = application.run("--keystore.pwd=ab${x}cd", "--gemini.api-key=a${user.home}b")) {
+            assertThat(Settings.get(Settings.KEYSTORE_PWD)).isEqualTo("ab${x}cd");
+            assertThat(Settings.get(Settings.GEMINI_API_KEY)).isEqualTo("a${user.home}b");
+        }
+    }
+
+    @Test
+    void readsANumberFromTheConfigurationAsText() {
+        SpringApplication application = new SpringApplication(EmptyConfiguration.class);
+        application.setWebApplicationType(WebApplicationType.NONE);
+        application.setBannerMode(Banner.Mode.OFF);
+        application.setLogStartupInfo(false);
+        application.setDefaultProperties(Map.of(Settings.QUARTZ_THREAD_COUNT, 25));
+
+        try (ConfigurableApplicationContext _ = application.run()) {
+            assertThat(Settings.get(Settings.QUARTZ_THREAD_COUNT, "10")).isEqualTo("25");
+        }
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class EmptyConfiguration {
     }

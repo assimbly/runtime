@@ -1,6 +1,8 @@
 package org.assimbly.util;
 
-import org.springframework.core.env.Environment;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.PropertySources;
+import org.springframework.core.env.PropertySourcesPropertyResolver;
 
 import java.util.Locale;
 
@@ -9,6 +11,8 @@ import java.util.Locale;
  * a -D argument or an environment variable. Spring finds a name such as {@code quartz.thread-count} also as the
  * environment variable {@code QUARTZ_THREAD_COUNT}, so the variables that configure the runtime today keep working.
  * Without Spring, as in plain unit tests, a setting is read from that environment variable.
+ * A value is used as written: ${...} in it is not resolved, as with the environment variables before, so a password
+ * that contains ${ stays as it is.
  */
 public final class Settings {
 
@@ -27,21 +31,21 @@ public final class Settings {
     public static final String GEMINI_API_KEY = "gemini.api-key";
     public static final String GEMINI_MODEL_NAME = "gemini.model-name";
 
-    private static volatile Environment environment;
+    private static volatile RawValues values;
 
     private Settings() {
     }
 
     /** Called by {@link SettingsEnvironmentPostProcessor} when a Spring application starts. */
-    static void setEnvironment(Environment environment) {
-        Settings.environment = environment;
+    static void setEnvironment(ConfigurableEnvironment environment) {
+        values = environment == null ? null : new RawValues(environment.getPropertySources());
     }
 
     /** The setting's value, or null when it isn't set. */
     public static String get(String name) {
-        Environment current = environment;
+        RawValues current = values;
         if (current != null) {
-            return current.getProperty(name);
+            return current.get(name);
         }
         return System.getenv(environmentVariable(name));
     }
@@ -55,5 +59,17 @@ public final class Settings {
     /** The environment variable Spring also reads for a setting: quartz.thread-count is QUARTZ_THREAD_COUNT. */
     static String environmentVariable(String name) {
         return name.replace('.', '_').replace('-', '_').toUpperCase(Locale.ROOT);
+    }
+
+    /** Spring's property sources, read without resolving ${...}; Spring Boot's first source maps names to variables. */
+    private static final class RawValues extends PropertySourcesPropertyResolver {
+
+        RawValues(PropertySources propertySources) {
+            super(propertySources);
+        }
+
+        String get(String name) {
+            return getPropertyAsRawString(name);
+        }
     }
 }
