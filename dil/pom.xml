@@ -54,6 +54,7 @@
       <dependency>
           <groupId>com.microsoft.sqlserver</groupId>
           <artifactId>mssql-jdbc</artifactId>
+		  <version>${mssql-jdbc.version}</version>
       </dependency>
       <!-- Windows authentication (Kerberos) per connection, with the realm and KDC in memory instead of the JVM-wide krb5.conf -->
       <dependency>

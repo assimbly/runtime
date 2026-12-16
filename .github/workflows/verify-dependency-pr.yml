@@ -1,0 +1,71 @@
+name: Verify Dependency Update PR
+
+on:
+  pull_request:
+    branches:
+      - next-app
+      - develop
+    paths:
+      - 'pom.xml'
+
+jobs:
+  verify:
+    if: startsWith(github.head_ref, 'deps/major/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Setup Maven settings.xml
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <activeProfiles>
+              <activeProfile>github</activeProfile>
+            </activeProfiles>
+            <profiles>
+              <profile>
+                <id>github</id>
+                <repositories>
+                  <repository>
+                    <id>maven</id>
+                    <name>Maven Central</name>
+                    <url>https://repo1.maven.org/maven2</url>
+                  </repository>
+                  <repository>
+                    <id>github</id>
+                    <name>Assimbly Custom Components Repository</name>
+                    <url>https://maven.pkg.github.com/assimbly/custom-components</url>
+                    <snapshots>
+                      <enabled>true</enabled>
+                    </snapshots>
+                  </repository>
+                </repositories>
+              </profile>
+            </profiles>
+            <servers>
+              <server>
+                <id>github</id>
+                <username>assimbly</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+
+      - name: Build and test
+        run: mvn --batch-mode clean test
+        env:
+          GITHUB_TOKEN: ${{ secrets.MAVEN_TOKEN || github.token }}

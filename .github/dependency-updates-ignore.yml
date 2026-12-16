@@ -1,0 +1,18 @@
+# Dependencies or version properties ignored by automated Monday updates.
+#
+# Supported entry formats:
+#   - Property name in root pom.xml (e.g., mongo.version, tika.version)
+#   - Exact Maven coordinate (e.g., org.mongodb:mongodb-driver-sync)
+#   - Group wildcard (e.g., org.mongodb:*)
+#
+# Always ignored automatically:
+#   - assimbly.version / org.assimbly:*
+#   - Non-numeric pinned versions (e.g., db2jcc4)
+#
+# Pre-release versions (alpha, beta, rc, cr, preview, M, EA) are already
+# filtered by rules.xml.
+
+ignore:
+  # Example: pin MongoDB until external service upgrades
+  # - mongo.version
+  # - org.mongodb:*
