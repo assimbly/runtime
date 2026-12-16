@@ -53,6 +53,31 @@ jobs:
             org.assimbly.integration
             org.assimbly.integration-rest
 
+      # The MCP packages can have the milestone as their only version; the action then deletes the whole package.
+      # If the deploy fails before publishing them again, the next run can't find them. So each has its own
+      # step that may fail; a version that is really left behind still shows up as a 409 in the deploy.
+      - name: Delete older snapshots of broker-mcp
+        continue-on-error: true
+        uses: smartsquaregmbh/delete-old-packages@v1.0.0
+        with:
+          organization: assimbly
+          type: maven
+          token: ${{ secrets.MAVEN_TOKEN }}
+          keep: 0
+          version-pattern: "${{inputs.milestone}}"
+          names: org.assimbly.broker-mcp
+
+      - name: Delete older snapshots of integration-mcp
+        continue-on-error: true
+        uses: smartsquaregmbh/delete-old-packages@v1.0.0
+        with:
+          organization: assimbly
+          type: maven
+          token: ${{ secrets.MAVEN_TOKEN }}
+          keep: 0
+          version-pattern: "${{inputs.milestone}}"
+          names: org.assimbly.integration-mcp
+
   release-jars:
     needs: delete_old_snapshots
     runs-on: ubuntu-latest
