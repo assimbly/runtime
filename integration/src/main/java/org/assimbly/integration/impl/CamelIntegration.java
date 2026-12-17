@@ -201,6 +201,7 @@ public class CamelIntegration extends BaseIntegration {
             super.setFlowConfiguration(flowId, mediaType, configuration);
         } catch (Exception e) {
             log.error("Flow configuration failed for flowId: {} and mediaType: {}", flowId, mediaType, e);
+            flowManager.markFailed(flowId);
             FlowLoaderReport report = new FlowLoaderReport(flowId, flowId, "0");
             return flowManager.finishReport(report, flowId, "error", e.getMessage(), "error", "failed").getReport();
         }
@@ -210,13 +211,16 @@ public class CamelIntegration extends BaseIntegration {
         if (report == null || StringUtils.isEmpty(report.getReport())) {
             log.warn("Flow failed to start. Removing configuration for flowId: {}", flowId);
             super.removeFlowConfiguration(flowId);
+            flowManager.markFailed(flowId);
             return null;
         }
 
         if(report.isStatusFailed()) {
             log.warn("Flow failed to start. Removing configuration for flowId: {}", flowId);
             super.removeFlowConfiguration(flowId);
+            flowManager.markFailed(flowId);
         } else {
+            flowManager.clearFailed(flowId);
             registerInstalledFlow(flowId, super.getFlowConfiguration(flowId), InstalledFlowsManager.FlowEntry.STATUS_STARTED);
         }
 
@@ -227,6 +231,7 @@ public class CamelIntegration extends BaseIntegration {
         synchronized (flowLock(flowId)) {
             super.removeFlowConfiguration(flowId);
             installedFlowsManager.unregister(flowId);
+            flowManager.clearFailed(flowId);
             return flowManager.stopFlow(flowId, timeout);
         }
     }
@@ -1058,9 +1063,7 @@ public class CamelIntegration extends BaseIntegration {
             }
 
             FlowLoaderReport report = flowManager.startFlow(flowId, flowProperties, timeout);
-            if (report.isStatusSuccess()) {
-                registerInstalledFlow(flowId, flowProperties, InstalledFlowsManager.FlowEntry.STATUS_STARTED);
-            }
+            recordStart(flowId, flowProperties, report);
             return report.getReport();
         }
     }
@@ -1074,9 +1077,7 @@ public class CamelIntegration extends BaseIntegration {
             }
 
             FlowLoaderReport report = flowManager.restartFlow(flowId, flowProperties, timeout);
-            if (report.isStatusSuccess()) {
-                registerInstalledFlow(flowId, flowProperties, InstalledFlowsManager.FlowEntry.STATUS_STARTED);
-            }
+            recordStart(flowId, flowProperties, report);
             return report.getReport();
         }
     }
@@ -1084,7 +1085,22 @@ public class CamelIntegration extends BaseIntegration {
     @Override
     public String stopFlow(String flowId, long timeout) {
         synchronized (flowLock(flowId)) {
+            // stopping a failed flow resets it: it has nothing running, so there is nothing else to stop
+            if (flowManager.clearFailed(flowId) && !flowManager.hasFlow(flowId)) {
+                FlowLoaderReport report = new FlowLoaderReport(flowId, flowId, "0");
+                return flowManager.finishReport(report, flowId, "stop", "Stopped flow successfully", "info", "success").getReport();
+            }
             return flowManager.stopFlow(flowId, timeout);
+        }
+    }
+
+    /** A start or restart that fails leaves the flow failed; one that succeeds makes it installed and started. */
+    private void recordStart(String flowId, TreeMap<String, String> flowProperties, FlowLoaderReport report) {
+        if (report.isStatusSuccess()) {
+            flowManager.clearFailed(flowId);
+            registerInstalledFlow(flowId, flowProperties, InstalledFlowsManager.FlowEntry.STATUS_STARTED);
+        } else {
+            flowManager.markFailed(flowId);
         }
     }
 
@@ -1098,6 +1114,7 @@ public class CamelIntegration extends BaseIntegration {
 
             FlowLoaderReport flowLoaderReport = flowManager.resumeFlow(flowId, flowProperties);
             if (flowLoaderReport.isStatusSuccess()) {
+                flowManager.clearFailed(flowId);
                 registerInstalledFlow(flowId, flowProperties, InstalledFlowsManager.FlowEntry.STATUS_STARTED);
             }
             return flowLoaderReport.getReport();
