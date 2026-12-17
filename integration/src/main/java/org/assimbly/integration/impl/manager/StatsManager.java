@@ -668,7 +668,9 @@ public class StatsManager {
 
     public String getFlowsStats(boolean fullStats, String mediaType, ConcurrentMap<String, TreeMap<String, String>> flowsMap) {
 
-        Set<String> flowIds = context.getRouteGroupIds();
+        // a failed flow has no routes, but is listed so that it shows as failed
+        Set<String> flowIds = new LinkedHashSet<>(context.getRouteGroupIds());
+        flowIds.addAll(flowManager.getFailedFlowIds());
 
         String result = getStatsFromList(flowIds, fullStats, flowsMap);
 
