@@ -28,6 +28,7 @@ import org.assimbly.docconverter.StringConverter;
 import org.assimbly.util.BaseDirectory;
 import org.assimbly.util.EncryptionUtil;
 import org.assimbly.util.IntegrationUtil;
+import org.assimbly.util.Settings;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
@@ -74,12 +75,13 @@ public class FlowManager {
 
     protected static final Logger log = LoggerFactory.getLogger(FlowManager.class);
 
-    private static final String ASSIMBLY_ENCRYPTION_SECRET = System.getenv("ASSIMBLY_ENCRYPTION_SECRET");
+    // read per instance, not when the class loads, so it is Spring's value even if the class loaded before Spring started
+    private final String encryptionSecret = Settings.get(Settings.ENCRYPTION_SECRET);
 
     // Decrypts the ENC(...) values in a Flow: with ASSIMBLY_ENCRYPTION_SECRET when it is set, otherwise with the key
     // the embedding application passes through setFallbackEncryptionUtil (null until then).
     private final AtomicReference<EncryptionUtil> encryptionUtil =
-            new AtomicReference<>(hasEncryptionSecret() ? new EncryptionUtil(ASSIMBLY_ENCRYPTION_SECRET) : null);
+            new AtomicReference<>(hasEncryptionSecret() ? new EncryptionUtil(encryptionSecret) : null);
 
     private final CamelContext context;
     private final ManagedCamelContext managedContext;
@@ -131,8 +133,8 @@ public class FlowManager {
         return encryptionUtil.get();
     }
 
-    private static boolean hasEncryptionSecret() {
-        return ASSIMBLY_ENCRYPTION_SECRET != null && !ASSIMBLY_ENCRYPTION_SECRET.isEmpty();
+    private boolean hasEncryptionSecret() {
+        return encryptionSecret != null;
     }
 
     public FlowLoaderReport loadFlow(String flowId, TreeMap<String, String> properties) {

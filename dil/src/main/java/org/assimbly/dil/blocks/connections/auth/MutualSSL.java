@@ -6,6 +6,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.assimbly.dil.transpiler.ssl.SSLConfiguration;
 import org.assimbly.util.BaseDirectory;
+import org.assimbly.util.CertificatesUtil;
 import org.eclipse.jetty.server.Handler;
 import org.jasypt.properties.EncryptableProperties;
 import org.slf4j.Logger;
@@ -22,7 +23,6 @@ public class MutualSSL {
     private static final String SEP = "/";
     private static final String SECURITY_PATH = "security";
     private static final String OUTBOUND_TRUSTSTORE_FILE = "outbound-truststore.p12";
-    private static final String KEYSTORE_PWD = "KEYSTORE_PWD";
     private static final String SOURCE_STEP_TYPE = "source";
     private final String baseDir = BaseDirectory.getInstance().getBaseDirectory();
 
@@ -145,12 +145,7 @@ public class MutualSSL {
     }
 
     private String getKeystorePassword() {
-        String keystorePwd = System.getenv(KEYSTORE_PWD);
-        if(StringUtils.isEmpty(keystorePwd)) {
-            return "supersecret";
-        }
-
-        return keystorePwd;
+        return CertificatesUtil.runtimeKeystorePassword();
     }
 
 }

@@ -1,6 +1,7 @@
 package org.assimbly.dil.store;
 
 import org.assimbly.util.BaseDirectory;
+import org.assimbly.util.Settings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -13,11 +14,9 @@ public class DILStoreFactory {
 
     private static final Logger log = LoggerFactory.getLogger(DILStoreFactory.class);
 
-    private static final String ASSIMBLY_CACHE_PROPERTY = System.getenv("ASSIMBLY_CACHE");
-
     public static DILStore create() {
 
-        if (Boolean.parseBoolean(ASSIMBLY_CACHE_PROPERTY)) {
+        if (Boolean.parseBoolean(Settings.get(Settings.CACHE))) {
             log.info("Create persistent store. Storing DIL objects like flows and collectors");
             return createPersistentStore();
         }
