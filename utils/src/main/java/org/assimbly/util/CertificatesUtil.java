@@ -622,9 +622,9 @@ public final class CertificatesUtil {
 		return Map.of(alias, certificate);
 	}
 
-	/** The password of the runtime's keystores: the keystore.pwd setting (KEYSTORE_PWD), else the default password. */
+	/** The password of the runtime's keystores: the assimbly.keystore.password setting (KEYSTORE_PWD), else the default. */
 	public static String runtimeKeystorePassword() {
-		return Settings.get(Settings.KEYSTORE_PWD, DEFAULT_KEYSTORE_PWD);
+		return Settings.get(Settings.KEYSTORE_PASSWORD, DEFAULT_KEYSTORE_PWD);
 	}
 
 	/** Decodes base64 content, ignoring line breaks and a data URL prefix (data:...;base64,). */

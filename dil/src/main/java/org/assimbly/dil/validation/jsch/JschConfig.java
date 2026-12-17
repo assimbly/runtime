@@ -17,7 +17,7 @@ public class JschConfig {
 
     private static String[] getExtraConfigFromEnvironmentVar(String envVar) {
         String envVarValue = Settings.get(envVar);
-        if(envVarValue!=null && !envVarValue.isEmpty()) {
+        if(envVarValue!=null) {
             return envVarValue.split(",");
         }
         return new String[0];

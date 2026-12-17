@@ -52,8 +52,9 @@ public class StepCollector extends EventNotifierSupport {
     public static final String EXCHANGE_PATTERN_PROPERTY = "ExchangePattern";
     public static final String PREVIOUS_STEP_ID_PROPERTY = "PreviousStepId";
 
-    private static final String[] blacklistedRoutesParts = getBlacklistedRoutesParts();
-    private static final int limitBodyLength = getLimitBodyLength();
+    // read per collector, not when the class loads, so they are Spring's values even if the class loaded before Spring started
+    private final String[] blacklistedRoutesParts = getBlacklistedRoutesParts();
+    private final int limitBodyLength = getLimitBodyLength();
 
     private static final Charset CHARSET = StandardCharsets.UTF_8;
 
@@ -269,19 +270,16 @@ public class StepCollector extends EventNotifierSupport {
         return Arrays.stream(blacklistedRoutesParts).anyMatch(routeId::contains);
     }
 
+    // an empty part would match every route id, so empty parts are left out
     private static String[] getBlacklistedRoutesParts() {
-        String[] blacklistedRoutesParts = {};
-
-        try {
-            String blacklistedRoutesPartsStr = Settings.get(Settings.BLACKLISTED_ROUTES_PARTS);
-            if(blacklistedRoutesPartsStr!=null) {
-                blacklistedRoutesParts = blacklistedRoutesPartsStr.split(",");
-            }
-            return blacklistedRoutesParts;
-
-        } catch (Exception _) {
-            return blacklistedRoutesParts;
+        String blacklistedRoutesPartsStr = Settings.get(Settings.BLACKLISTED_ROUTES_PARTS);
+        if (blacklistedRoutesPartsStr == null) {
+            return new String[0];
         }
+        return Arrays.stream(blacklistedRoutesPartsStr.split(","))
+                .map(String::trim)
+                .filter(part -> !part.isEmpty())
+                .toArray(String[]::new);
     }
 
     private static String getFlowInfo(Exchange exchange, String name) {

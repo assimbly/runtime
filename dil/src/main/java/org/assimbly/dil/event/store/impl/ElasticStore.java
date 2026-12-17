@@ -42,8 +42,8 @@ public final class ElasticStore {
         String usernameEnvVar = store.getUsernameEnv();
         String passwordEnvVar = store.getPasswordEnv();
 
-        String username = usernameEnvVar != null ? Settings.get(usernameEnvVar) : null;
-        String password = passwordEnvVar != null ? Settings.get(passwordEnvVar) : null;
+        String username = Settings.get(usernameEnvVar);
+        String password = Settings.get(passwordEnvVar);
 
         // compareAndSet: only the first thread to win the race builds the client
         if (CLIENT_REF.get() == null) {
