@@ -706,9 +706,12 @@ public class CamelIntegration extends BaseIntegration {
 
     @SuppressWarnings("unchecked")
     private String retrieveKameletOptions(String kameletYaml, String componentType) {
+        // Set by the transpiler, not by the user: the connectionFactory comes from the Step's Connection
         Set<String> skipProperties = Set.of(
-                "path", "in", "out", "sink", "routeId", "stepId", "routeConfigurationId"
+                "path", "in", "out", "sink", "routeId", "stepId", "routeConfigurationId", "flowId", "connectionFactory"
         );
+        // A queue's transport is the JMS component it goes over; only a Call Flow's transport (sync or async) is a choice
+        boolean skipTransport = componentType.equals("queue") || componentType.equals("queue-async");
 
         Yaml yaml = new Yaml();
         Map<String, Object> root = yaml.load(kameletYaml);
@@ -724,7 +727,7 @@ public class CamelIntegration extends BaseIntegration {
         JSONObject schemaProperties = new JSONObject();
         for (Map.Entry<String, Object> entry : properties.entrySet()) {
             String name = entry.getKey();
-            if (skipProperties.contains(name)) {
+            if (skipProperties.contains(name) || (skipTransport && name.equals("transport"))) {
                 continue;
             }
 

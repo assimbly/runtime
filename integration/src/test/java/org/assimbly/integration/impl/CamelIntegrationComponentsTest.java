@@ -62,4 +62,25 @@ class CamelIntegrationComponentsTest {
         assertTrue(new JSONObject(sinkSchema).getJSONObject("properties").has("expression"));
     }
 
+    @Test
+    void queueOptionsLeaveOutWhatTheTranspilerSets() throws Exception {
+        for (String queue : new String[]{"queue", "queue-async"}) {
+            JSONObject source = new JSONObject(integration.getComponentSchema(queue, "source", "application/json")).getJSONObject("properties");
+            JSONObject action = new JSONObject(integration.getComponentSchema(queue, "action", "application/json")).getJSONObject("properties");
+
+            assertTrue(source.isEmpty(), queue + " Source has no options of its own: " + source.keySet());
+            assertFalse(action.has("transport"), queue + " Action has no transport");
+            assertFalse(action.has("connectionFactory"), queue + " Action takes its connectionFactory from its Connection");
+            assertTrue(action.has("targetQueueId"), queue + " Action keeps the queue it sends to");
+        }
+    }
+
+    @Test
+    void callFlowKeepsItsTransport() throws Exception {
+        JSONObject source = new JSONObject(integration.getComponentSchema("flowlink", "source", "application/json")).getJSONObject("properties");
+
+        assertTrue(source.has("transport"));
+        assertFalse(source.has("flowId"));
+    }
+
 }
