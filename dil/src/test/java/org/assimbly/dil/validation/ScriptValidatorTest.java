@@ -68,6 +68,30 @@ class ScriptValidatorTest {
     }
 
     @Test
+    void jolt() {
+        EvaluationResponse response = run("jolt", "[{\"operation\":\"shift\",\"spec\":{\"name\":\"customer.name\"}}]", "{\"name\":\"Ada\"}");
+        assertOk("{\"customer\":{\"name\":\"Ada\"}}", response);
+        assertFalse(response.getExchange().getHeaders().containsKey("CamelJoltResourceUri"));
+
+        // A ? in the spec would cut it off if it went into the endpoint URI as it is.
+        assertOk("{\"name\":\"Ada\",\"note\":\"why? 100% & more\"}",
+                run("jolt", "[{\"operation\":\"default\",\"spec\":{\"note\":\"why? 100% & more\"}}]", "{\"name\":\"Ada\"}"));
+    }
+
+    @Test
+    void brokenJoltReportsTheError() {
+        EvaluationResponse brokenSpec = run("jolt", "[{\"operation\":\"shift\",", "{}");
+        EvaluationResponse unknownOperation = run("jolt", "[{\"operation\":\"reshape\",\"spec\":{}}]", "{}");
+        EvaluationResponse notJson = run("jolt", "[{\"operation\":\"shift\",\"spec\":{\"name\":\"customer.name\"}}]", "name=Ada");
+        assertError(brokenSpec);
+        assertTrue(brokenSpec.getResult().startsWith("Unexpected end-of-input"), brokenSpec.getResult());
+        assertError(unknownOperation);
+        assertEquals("JOLT Chainr could not find transform class:reshape at index:0.", unknownOperation.getResult());
+        assertError(notJson);
+        assertTrue(notJson.getResult().startsWith("Unrecognized token 'name'"), notJson.getResult());
+    }
+
+    @Test
     void xslt() {
         String starter = """
             <xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
@@ -108,6 +132,10 @@ class ScriptValidatorTest {
         EvaluationResponse jslt = run("jslt", "{\n  \"message\": \"Hello world\"\n}", null);
         assertEquals(-1, jslt.getCode());
         assertEquals("JSLT transforms the message body, and there is none: give a sample body in JSON to try the script.", jslt.getResult());
+
+        EvaluationResponse jolt = run("jolt", "[]", null);
+        assertEquals(-1, jolt.getCode());
+        assertEquals("JOLT transforms the message body, and there is none: give a sample body in JSON to try the script.", jolt.getResult());
 
         EvaluationResponse xslt = run("xslt", "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"/>", null);
         assertEquals(-1, xslt.getCode());

@@ -1,5 +1,6 @@
 package org.assimbly.dil.validation;
 
+import io.joltcommunity.jolt.exception.SpecException;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.Expression;
@@ -17,6 +18,8 @@ import org.codehaus.groovy.control.CompilationFailedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Map;
 
@@ -44,6 +47,10 @@ public class ScriptValidator {
     private static final String XSLT_URI = "xslt-saxon:xslt/script-placeholder.xsl?allowTemplateFromHeader=true&saxonExtensionFunctions=#uuid-function";
     private static final String XSLT_HEADER = "CamelXsltStylesheet";
 
+    /** The jolt-script kamelet's endpoint, which reads its spec from a resource URI in the header (see templateOf). */
+    private static final String JOLT_URI = "jolt:script?allowTemplateFromHeader=true&inputType=JsonString&outputType=JsonString";
+    private static final String JOLT_HEADER = "CamelJoltResourceUri";
+
     /**
      * The velocity-action and mustache-action kamelets render the Step's template, saved as a resource; here the
      * template comes in a header instead, so the placeholder resource is never read.
@@ -56,6 +63,7 @@ public class ScriptValidator {
     /** The languages run by sending the message to their component with the script as template header. */
     private static final Map<String, TemplateEndpoint> TEMPLATE_LANGUAGES = Map.of(
             "jslt", new TemplateEndpoint(JSLT_URI, JSLT_HEADER),
+            "jolt", new TemplateEndpoint(JOLT_URI, JOLT_HEADER),
             "xslt", new TemplateEndpoint(XSLT_URI, XSLT_HEADER),
             "velocity", new TemplateEndpoint(VELOCITY_URI, VELOCITY_HEADER),
             "mustache", new TemplateEndpoint(MUSTACHE_URI, MUSTACHE_HEADER)
@@ -84,8 +92,8 @@ public class ScriptValidator {
             return createBadRequestResponse(exchangeDto, "Unsupported scripting language: '" + scriptDto.getLanguage() + "'");
         }
 
-        if (exchangeDto.getBody() == null && (language.equals("jslt") || language.equals("xslt"))) {
-            String format = language.equals("jslt") ? "JSON" : "XML";
+        if (exchangeDto.getBody() == null && (language.equals("jslt") || language.equals("jolt") || language.equals("xslt"))) {
+            String format = language.equals("xslt") ? "XML" : "JSON";
             return createBadRequestResponse(exchangeDto, language.toUpperCase(Locale.ROOT) + " transforms the message body, and there is none: give a sample body in " + format + " to try the script.");
         }
 
@@ -99,7 +107,7 @@ public class ScriptValidator {
                 GroovySandboxExecutor.execute(scriptDto.getScript(), exchange);
             } else if (TEMPLATE_LANGUAGES.containsKey(language)) {
                 TemplateEndpoint endpoint = TEMPLATE_LANGUAGES.get(language);
-                transform(context, exchange, endpoint.uri(), endpoint.header(), scriptDto.getScript());
+                transform(context, exchange, endpoint.uri(), endpoint.header(), templateOf(language, scriptDto.getScript()));
             } else {
                 evaluate(context, exchange, CAMEL_LANGUAGES.get(language), scriptDto.getScript());
             }
@@ -122,7 +130,18 @@ public class ScriptValidator {
         }
     }
 
-    /** What the jslt-script, xslt-script, velocity-action and mustache-action kamelets do: send the message to the component with the script as template header. */
+    /**
+     * The template header's value. The JOLT component reads a spec only from a resource URI, so the jolt-script
+     * kamelet hands it over as a base64: resource; the others take the script itself.
+     */
+    private static String templateOf(String language, String script) {
+        if (language.equals("jolt")) {
+            return "base64:" + Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_8));
+        }
+        return script;
+    }
+
+    /** What the jslt-script, jolt-script, xslt-script, velocity-action and mustache-action kamelets do: send the message to the component with the script as template header. */
     private void transform(CamelContext context, Exchange exchange, String uri, String templateHeader, String script) throws Exception {
         exchange.getIn().setHeader(templateHeader, script);
         try (ProducerTemplate template = context.createProducerTemplate()) {
@@ -140,7 +159,8 @@ public class ScriptValidator {
     private static String describe(Exception e) {
         Throwable root = e;
         while (root.getCause() != null && root.getCause() != root) {
-            if (root instanceof CompilationFailedException) {
+            // A JOLT SpecException says what is wrong with the spec; its cause can be as bare as a ClassNotFoundException naming the unknown operation.
+            if (root instanceof CompilationFailedException || root instanceof SpecException) {
                 break;
             }
             root = root.getCause();
