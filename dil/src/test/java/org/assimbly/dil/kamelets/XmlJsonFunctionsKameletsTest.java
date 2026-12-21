@@ -257,7 +257,7 @@ class XmlJsonFunctionsKameletsTest {
 
     @Test
     void respectsSinkTrueAndDoesNotRouteToOut() throws Exception {
-        addRoute(JSON_KAMELET, "json-sink", "direct:json-sink", "mock:unused-sink", true, "compact", "${body}", "");
+        addRoute(JSON_KAMELET, "json-sink", "direct:json-sink", "mock:unused-sink", true, "compact", "${body}", null);
         context.start();
 
         MockEndpoint unused = context.getEndpoint("mock:unused-sink", MockEndpoint.class);

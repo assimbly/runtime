@@ -51,7 +51,6 @@ spec:
         default: "0"
   dependencies:
     - "camel:kamelet"
-    - "camel:core"
   template:
     route:
       routeConfigurationId: "{{routeConfigurationId}}"
@@ -63,21 +62,15 @@ spec:
             steps:
             - choice:
                 when:
-                - expression:
-                    simple:
-                      expression: "'{{headerName}}' != ''"
+                - simple: "'{{headerName}}' != ''"
                   steps:
                   - setHeader:
                       name: "{{headerName}}"
-                      expression:
-                        simple:
-                          expression: "${{{function}}({{expression}})}"
+                      simple: "${{{function}}({{expression}})}"
                 otherwise:
                   steps:
                   - setBody:
-                      expression:
-                        simple:
-                          expression: "${{{function}}({{expression}})}"
+                      simple: "${{{function}}({{expression}})}"
             - to:
                 disabled: "{{sink}}"
                 uri: "{{out}}"
