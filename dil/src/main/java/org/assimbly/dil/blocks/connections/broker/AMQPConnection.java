@@ -4,6 +4,7 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.component.amqp.AMQPComponent;
 import org.apache.commons.lang3.StringUtils;
 import org.assimbly.util.BaseDirectory;
+import org.assimbly.util.CertificatesUtil;
 import org.jasypt.properties.EncryptableProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +16,6 @@ public class AMQPConnection {
     protected Logger log = LoggerFactory.getLogger(getClass());
 
 	private static final String OUTBOUND_TRUSTSTORE_FILE = "outbound-truststore.p12";
-    private static final String KEYSTORE_PWD = "KEYSTORE_PWD";
 
     private final CamelContext context;
     private final EncryptableProperties properties;
@@ -164,12 +164,7 @@ public class AMQPConnection {
     }
 
     private String getKeystorePassword() {
-        String keystorePwd = System.getenv(KEYSTORE_PWD);
-        if(StringUtils.isEmpty(keystorePwd)) {
-            return "supersecret";
-        }
-
-        return keystorePwd;
+        return CertificatesUtil.runtimeKeystorePassword();
     }
 
 }

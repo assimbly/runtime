@@ -3,20 +3,25 @@ package org.assimbly.integration.impl.manager;
 import org.apache.camel.CamelContext;
 import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.model.ModelCamelContext;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A cached flow that fails to restore is left out; the other flows still start. */
+/** A cached flow that fails to restore is left out and shows as failed; the other flows still start. */
 class FailedFlowRestoreTest {
 
     @TempDir
@@ -109,7 +114,45 @@ class FailedFlowRestoreTest {
         flowManager.restoreFlow("flow", flow("flow", "Flow", "unknowncomponent:nowhere"));
         flowManager.restoreDone("flow");
 
+        assertEquals("failed", flowManager.getFlowStatus("flow"));
+    }
+
+    @Test
+    void failedFlowIsNoLongerFailedOnceItRestores() {
+        index.register("flow", "1", "tenant");
+
+        flowManager.restoreFlow("flow", flow("flow", "Flow", "unknowncomponent:nowhere"));
+        assertEquals("failed", flowManager.getFlowStatus("flow"));
+
+        flowManager.restoreFlow("flow", flow("flow", "Flow", "direct:flow"));
+        assertEquals("started", flowManager.getFlowStatus("flow"));
+    }
+
+    @Test
+    void clearedFailedFlowIsUnconfigured() {
+        flowManager.markFailed("flow");
+        assertEquals("failed", flowManager.getFlowStatus("flow"));
+
+        assertTrue(flowManager.clearFailed("flow"));
+        assertFalse(flowManager.clearFailed("flow"));
         assertEquals("unconfigured", flowManager.getFlowStatus("flow"));
+    }
+
+    @Test
+    void failedFlowIsListedInTheStatsOfAllFlows() {
+        index.register("bad", "9", "tenant");
+        index.register("good", "1", "tenant");
+        flowManager.restoreFlow("bad", flow("bad", "Bad flow", "unknowncomponent:nowhere"));
+        flowManager.restoreFlow("good", flow("good", "Good flow", "direct:good"));
+
+        String stats = new StatsManager(context, flowManager).getFlowsStats(true, "application/json", new ConcurrentHashMap<>());
+
+        Map<String, String> statusById = new HashMap<>();
+        new JSONArray(stats).forEach(item -> {
+            JSONObject flow = ((JSONObject) item).getJSONObject("flow");
+            statusById.put(flow.getString("id"), flow.getString("status"));
+        });
+        assertEquals(Map.of("bad", "failed", "good", "started"), statusById);
     }
 
     private static TreeMap<String, String> flow(String id, String name, String toUri) {

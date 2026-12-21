@@ -28,6 +28,7 @@ import org.assimbly.docconverter.StringConverter;
 import org.assimbly.util.BaseDirectory;
 import org.assimbly.util.EncryptionUtil;
 import org.assimbly.util.IntegrationUtil;
+import org.assimbly.util.Settings;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
@@ -74,18 +75,21 @@ public class FlowManager {
 
     protected static final Logger log = LoggerFactory.getLogger(FlowManager.class);
 
-    private static final String ASSIMBLY_ENCRYPTION_SECRET = System.getenv("ASSIMBLY_ENCRYPTION_SECRET");
+    // read per instance, not when the class loads, so it is Spring's value even if the class loaded before Spring started
+    private final String encryptionSecret = Settings.get(Settings.ENCRYPTION_SECRET);
 
     // Decrypts the ENC(...) values in a Flow: with ASSIMBLY_ENCRYPTION_SECRET when it is set, otherwise with the key
     // the embedding application passes through setFallbackEncryptionUtil (null until then).
     private final AtomicReference<EncryptionUtil> encryptionUtil =
-            new AtomicReference<>(hasEncryptionSecret() ? new EncryptionUtil(ASSIMBLY_ENCRYPTION_SECRET) : null);
+            new AtomicReference<>(hasEncryptionSecret() ? new EncryptionUtil(encryptionSecret) : null);
 
     private final CamelContext context;
     private final ManagedCamelContext managedContext;
     private final InstalledFlowsManager installedFlowsManager;
     // cached flows waiting to be restored after a restart; they show as "restarting"
     private final Set<String> flowsToRestore = ConcurrentHashMap.newKeySet();
+    // flows that aren't running because their install, start or restore failed; they show as "failed"
+    private final Set<String> failedFlows = ConcurrentHashMap.newKeySet();
     private final String baseDir = BaseDirectory.getInstance().getBaseDirectory();
 
     private static final long STOP_TIMEOUT = 300;
@@ -131,8 +135,8 @@ public class FlowManager {
         return encryptionUtil.get();
     }
 
-    private static boolean hasEncryptionSecret() {
-        return ASSIMBLY_ENCRYPTION_SECRET != null && !ASSIMBLY_ENCRYPTION_SECRET.isEmpty();
+    private boolean hasEncryptionSecret() {
+        return encryptionSecret != null;
     }
 
     public FlowLoaderReport loadFlow(String flowId, TreeMap<String, String> properties) {
@@ -297,6 +301,20 @@ public class FlowManager {
         flowsToRestore.remove(flowId);
     }
 
+    /** The flow's install, start or restore failed: it shows as "failed" until it starts, stops or is uninstalled. */
+    public void markFailed(String flowId) {
+        failedFlows.add(flowId);
+    }
+
+    /** The flow started, stopped or was uninstalled. Returns true when it was marked as failed. */
+    public boolean clearFailed(String flowId) {
+        return failedFlows.remove(flowId);
+    }
+
+    public Set<String> getFailedFlowIds() {
+        return Set.copyOf(failedFlows);
+    }
+
     /** Restores one cached flow; a flow that fails is logged and left out. Returns false when it failed. */
     public boolean restoreFlow(String flowId, TreeMap<String, String> flowProps) {
 
@@ -332,11 +350,14 @@ public class FlowManager {
 
             if (!report.isStatusSuccess()) {
                 logFailedRestore(flowId, flowProps, report.getErrorMessage());
+                markFailed(flowId);
                 return false;
             }
+            clearFailed(flowId);
             return true;
         } catch (Exception e) {
             logFailedRestore(flowId, flowProps, e.getMessage());
+            markFailed(flowId);
             return false;
         }
 
@@ -653,6 +674,8 @@ public class FlowManager {
 
         } else if (flowsToRestore.contains(id)) {
             flowStatus = FlowStatus.RESTARTING.toString();
+        } else if (failedFlows.contains(id)) {
+            flowStatus = FlowStatus.FAILED.toString();
         } else {
             flowStatus = FlowStatus.UNCONFIGURED.toString();
         }
@@ -1397,6 +1420,7 @@ public class FlowManager {
         RESUMED("started"),
         RESTARTED("restarted"),
         RESTARTING("restarting"),
+        FAILED("failed"),
         UNCONFIGURED("unconfigured"),
         ERROR("error");
 

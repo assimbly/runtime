@@ -71,7 +71,6 @@ public final class CertificatesUtil {
 	public static final String TRUSTSTORE_FILE = "outbound-truststore.p12";
 	/** The keystore with the server identities (private key + certificate chain). */
 	public static final String IDENTITY_STORE_FILE = "server-identity.p12";
-	private static final String KEYSTORE_PWD = "KEYSTORE_PWD";
 	private static final String DEFAULT_KEYSTORE_PWD = "supersecret";
 	private static final Pattern NON_ALIAS_CHARACTERS = Pattern.compile("[^a-z0-9]+");
 	private static final Pattern VALID_ALIAS = Pattern.compile("[a-z0-9]([a-z0-9._-]*[a-z0-9])?");
@@ -623,10 +622,9 @@ public final class CertificatesUtil {
 		return Map.of(alias, certificate);
 	}
 
-	/** The password of the runtime's keystores: the KEYSTORE_PWD environment variable, else the default password. */
+	/** The password of the runtime's keystores: the assimbly.keystore.password setting (KEYSTORE_PWD), else the default. */
 	public static String runtimeKeystorePassword() {
-		String keystorePassword = System.getenv(KEYSTORE_PWD);
-		return keystorePassword == null || keystorePassword.isEmpty() ? DEFAULT_KEYSTORE_PWD : keystorePassword;
+		return Settings.get(Settings.KEYSTORE_PASSWORD, DEFAULT_KEYSTORE_PWD);
 	}
 
 	/** Decodes base64 content, ignoring line breaks and a data URL prefix (data:...;base64,). */

@@ -1,6 +1,7 @@
 package org.assimbly.dil.validation.jsch;
 
 import com.jcraft.jsch.JSch;
+import org.assimbly.util.Settings;
 
 public class JschConfig {
 
@@ -8,19 +9,15 @@ public class JschConfig {
     private static final String PUBKEY_ACCEPTED_ALGORITHMS = "PubkeyAcceptedAlgorithms";
     private static final String KEX = "kex";
 
-    private static final String JSCH_SERVER_HOST_KEY_ENV_VAR = "JSCH_SERVER_HOST_KEY";
-    private static final String JSCH_PUBKEY_ACCEPTED_ALGORITHMS_ENV_VAR = "JSCH_PUBKEY_ACCEPTED_ALGORITHMS";
-    private static final String JSCH_KEX_ENV_VAR = "JSCH_KEX";
-
     public static void enableExtraConfigOnJsch() {
-        setExtraConfigFromEnvironmentVar(SERVER_HOST_KEY, JSCH_SERVER_HOST_KEY_ENV_VAR);
-        setExtraConfigFromEnvironmentVar(PUBKEY_ACCEPTED_ALGORITHMS, JSCH_PUBKEY_ACCEPTED_ALGORITHMS_ENV_VAR);
-        setExtraConfigFromEnvironmentVar(KEX, JSCH_KEX_ENV_VAR);
+        setExtraConfigFromEnvironmentVar(SERVER_HOST_KEY, Settings.JSCH_SERVER_HOST_KEY);
+        setExtraConfigFromEnvironmentVar(PUBKEY_ACCEPTED_ALGORITHMS, Settings.JSCH_PUBKEY_ACCEPTED_ALGORITHMS);
+        setExtraConfigFromEnvironmentVar(KEX, Settings.JSCH_KEX);
     }
 
     private static String[] getExtraConfigFromEnvironmentVar(String envVar) {
-        String envVarValue = System.getenv(envVar);
-        if(envVarValue!=null && !envVarValue.isEmpty()) {
+        String envVarValue = Settings.get(envVar);
+        if(envVarValue!=null) {
             return envVarValue.split(",");
         }
         return new String[0];
