@@ -32,6 +32,21 @@ public final class Settings {
     public static final String QUARTZ_MISFIRE_WATCHDOG_INTERVAL = "assimbly.quartz.misfire-watchdog-interval";
     public static final String GEMINI_API_KEY = "assimbly.gemini.api-key";
     public static final String GEMINI_MODEL_NAME = "assimbly.gemini.model-name";
+    /**
+     * The request header in which a TLS-terminating proxy in front of the runtime, such as nginx, passes on the
+     * client certificate of a Mutual SSL caller (URL-encoded PEM, like nginx's $ssl_client_escaped_cert).
+     * The header is only read on a connection on which the proxy presents one of the client certificates of
+     * {@link #MUTUAL_TLS_TRUSTED_PROXY_CERTIFICATES}, so a caller that reaches the runtime's HTTPS port past the proxy,
+     * such as a flow in the runtime itself, can't forge it. Unset, the runtime only accepts a client certificate from
+     * its own TLS handshake.
+     */
+    public static final String MUTUAL_TLS_CLIENT_CERTIFICATE_HEADER = "assimbly.mutual-tls.client-certificate-header";
+    /**
+     * Comma-separated SHA-256 fingerprints (hex, colons optional) of the client certificates that the proxy presents
+     * to the runtime. More than one allows rotating the proxy certificate without downtime. Unset, the header of
+     * {@link #MUTUAL_TLS_CLIENT_CERTIFICATE_HEADER} is never read.
+     */
+    public static final String MUTUAL_TLS_TRUSTED_PROXY_CERTIFICATES = "assimbly.mutual-tls.trusted-proxy-certificates";
 
     /** The environment variable each setting was read from before it had its assimbly.* name. */
     static final Map<String, String> LEGACY_VARIABLES = Map.ofEntries(
