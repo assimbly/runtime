@@ -5,7 +5,12 @@ import org.assimbly.dil.validation.beans.script.EvaluationResponse;
 import org.assimbly.dil.validation.beans.script.ExchangeDto;
 import org.assimbly.dil.validation.beans.script.ScriptDto;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -165,6 +170,63 @@ class ScriptValidatorTest {
         assertError(run("xslt", "<xsl:stylesheet", "<root/>"));
         assertError(run("velocity", "#if(", null));
         assertError(run("mustache", "{{#section}}", null));
+    }
+
+    @Test
+    void velocityUsesTheMethodsOfTheMessage() {
+        String template = "#set($parts = $body.split(','))#foreach($part in $parts)[$part.trim().toUpperCase()]#end $body.length() $headers.size()"
+                + " #foreach($header in $headers.entrySet())$header.key=$header.value#end";
+        ExchangeDto exchange = new ExchangeDto(Map.of(), Map.of("name", "Ada"), "a, b");
+        assertOk("[A][B] 4 1 name=Ada", validator.validate(new EvaluationRequest(exchange, new ScriptDto("velocity", template))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "$body.getClass().forName('java.lang.Integer')",
+            "$body.class.forName('java.lang.Integer')",
+            "$body.getClass().getClassLoader()",
+            "$body.getClass().getMethods()",
+            "$headers.getClass().getResource('/')"
+    })
+    void velocityVariablesDoNotLeadToClasses(String template) {
+        // Velocity writes a reference it can't resolve as it stands in the template
+        assertOk(template, run("velocity", template, "Hello"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"#include('pom.xml')", "#parse('pom.xml')", "#include('velocity-secure.properties')", "#parse('velocity-secure.properties')"})
+    void velocityTemplatesDoNotLoadFiles(String template) {
+        assertError(run("velocity", template, null));
+    }
+
+    @Test
+    void xsltKeepsItsOwnEntities() {
+        String stylesheet = "<!DOCTYPE xsl:stylesheet [<!ENTITY nbsp \"&#160;\"><!ENTITY own \"mine\">]>" + stylesheet("", "&own;&nbsp;<xsl:value-of select='/root'/>");
+        assertOk("mine\u00a0x", run("xslt", stylesheet, "<root>x</root>"));
+    }
+
+    @Test
+    void xsltReadsNoOtherLocations(@TempDir Path dir) throws Exception {
+        String text = Files.writeString(dir.resolve("text.xml"), "<t>other</t>").toUri().toString();
+        String imported = Files.writeString(dir.resolve("imported.xsl"), stylesheet("<xsl:variable name='v' select=\"'other'\"/>", "")).toUri().toString();
+        String dtd = Files.writeString(dir.resolve("other.dtd"), "<!ENTITY e 'other'>").toUri().toString();
+
+        for (String stylesheet : new String[] {
+                stylesheet("<xsl:import href='" + imported + "'/>", "<xsl:value-of select='$v'/>"),
+                stylesheet("<xsl:include href='" + imported.replace("file:", "FILE:") + "'/>", "<xsl:value-of select='$v'/>"),
+                stylesheet("", "<xsl:value-of select=\"doc('" + text + "')\"/>"),
+                stylesheet("", "<xsl:value-of select=\"unparsed-text('" + text + "')\"/>"),
+                "<!DOCTYPE x [<!ENTITY e SYSTEM '" + text + "'>]>" + stylesheet("", "&e;"),
+                "<!DOCTYPE x SYSTEM '" + dtd + "'>" + stylesheet("", "&e;"),
+                "<!DOCTYPE x [<!ENTITY % p SYSTEM '" + dtd + "'>%p;]>" + stylesheet("", "&e;")}) {
+            EvaluationResponse response = run("xslt", stylesheet, "<root/>");
+            assertEquals(-1, response.getCode(), stylesheet + " gave " + response.getResult());
+        }
+    }
+
+    private static String stylesheet(String declarations, String template) {
+        return "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" + declarations
+                + "<xsl:output method='text'/><xsl:template match='/'>" + template + "</xsl:template></xsl:stylesheet>";
     }
 
     @Test
