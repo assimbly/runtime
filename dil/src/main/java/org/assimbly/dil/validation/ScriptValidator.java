@@ -5,6 +5,7 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.Expression;
 import org.apache.camel.ProducerTemplate;
+import org.apache.camel.component.xslt.XsltUriResolver;
 import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.support.ExchangeHelper;
 import org.assimbly.dil.blocks.beans.UuidExtensionFunction;
@@ -22,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Runs a script once on a sample message, the way the Script Step's kamelet (kamelets/{language}-script.kamelet.yaml)
@@ -44,7 +46,8 @@ public class ScriptValidator {
     /** The endpoints and template headers of the jslt-script and xslt-script kamelets. */
     private static final String JSLT_URI = "jslt:script?allowTemplateFromHeader=true";
     private static final String JSLT_HEADER = "CamelJsltString";
-    private static final String XSLT_URI = "xslt-saxon:xslt/script-placeholder.xsl?allowTemplateFromHeader=true&saxonExtensionFunctions=#uuid-function";
+    private static final String XSLT_PLACEHOLDER = "xslt/script-placeholder.xsl";
+    private static final String XSLT_URI = "xslt-saxon:" + XSLT_PLACEHOLDER + "?allowTemplateFromHeader=true&saxonExtensionFunctions=#uuid-function&uriResolver=#stylesheet-resolver";
     private static final String XSLT_HEADER = "CamelXsltStylesheet";
 
     /** The jolt-script kamelet's endpoint, which reads its spec from a resource URI in the header (see templateOf). */
@@ -55,7 +58,7 @@ public class ScriptValidator {
      * The velocity-action and mustache-action kamelets render the Step's template, saved as a resource; here the
      * template comes in a header instead, so the placeholder resource is never read.
      */
-    private static final String VELOCITY_URI = "velocity:script-placeholder.vm?allowTemplateFromHeader=true";
+    private static final String VELOCITY_URI = "velocity:script-placeholder.vm?allowTemplateFromHeader=true&propertiesFile=velocity-secure.properties";
     private static final String VELOCITY_HEADER = "CamelVelocityTemplate";
     private static final String MUSTACHE_URI = "mustache:script-placeholder.mustache?allowTemplateFromHeader=true";
     private static final String MUSTACHE_HEADER = "CamelMustacheTemplate";
@@ -99,6 +102,8 @@ public class ScriptValidator {
 
         try (CamelContext context = new DefaultCamelContext()) {
             context.getRegistry().bind("uuid-function", new UuidExtensionFunction());
+            // A stylesheet that is tried reads no files or URLs
+            context.getRegistry().bind("stylesheet-resolver", new XsltUriResolver(context, XSLT_PLACEHOLDER, Set.of()));
             context.start();
 
             Exchange exchange = ExchangeMarshaller.unmarshall(exchangeDto, context);

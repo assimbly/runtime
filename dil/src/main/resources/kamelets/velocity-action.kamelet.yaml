@@ -49,7 +49,7 @@ spec:
             id: "step-{{stepId}}"
             steps:
             - to:
-                uri: "velocity:{{path}}"
+                uri: "velocity:{{path}}?propertiesFile=velocity-secure.properties"
             - to:
                 disabled: "{{sink}}"
                 uri: "{{out}}"

@@ -1,6 +1,7 @@
 package org.assimbly.dil.validation;
 
 import net.sf.saxon.lib.ErrorReporter;
+import net.sf.saxon.lib.Feature;
 import net.sf.saxon.lib.StandardErrorReporter;
 import net.sf.saxon.lib.StandardURIResolver;
 import net.sf.saxon.s9api.Processor;
@@ -30,6 +31,8 @@ public class XsltValidator {
     }
 
     public List<ValidationErrorMessage> validate(String url, String xsltBody) {
+        // A stylesheet at a URL can import others from there; a body stands on its own
+        saxonProcessor.setConfigurationProperty(Feature.ALLOWED_PROTOCOLS, url != null ? "http,https" : "");
         XsltCompiler xsltCompiler = saxonProcessor.newXsltCompiler();
         ValidationErrorListener errorListener = new ValidationErrorListener();
         ErrorReporter errorReporter = new StandardErrorReporter();
@@ -47,6 +50,9 @@ public class XsltValidator {
 
     private Source getXsltSource(String url, String xsltBody) throws TransformerException {
         if(url != null) {
+            if (!url.regionMatches(true, 0, "http://", 0, 7) && !url.regionMatches(true, 0, "https://", 0, 8)) {
+                throw new TransformerException("The URL of a stylesheet starts with http:// or https://");
+            }
             URIResolver uriResolver = new StandardURIResolver();
             return uriResolver.resolve(url, BASE);
         } else {

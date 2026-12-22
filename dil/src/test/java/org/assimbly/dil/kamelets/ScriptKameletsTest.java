@@ -79,6 +79,13 @@ class ScriptKameletsTest {
     }
 
     @Test
+    void velocity() throws Exception {
+        // The template is in the registry, as it is for a Flow
+        context.getRegistry().bind("template", "Hello $body.toUpperCase()\n  $body.getClass().forName('java.lang.Integer')\n");
+        assertEquals("Hello WORLD\n  $body.getClass().forName('java.lang.Integer')\n", run("velocity-action", "ref:template", "World"));
+    }
+
+    @Test
     void jslt() throws Exception {
         assertEquals("{\"greeting\":\"Hello World\"}", run("jslt-script", "{\"greeting\": \"Hello \" + .name}", "{\"name\":\"World\"}"));
     }
