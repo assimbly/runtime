@@ -25,7 +25,8 @@ public class HttpsCertificateValidator {
     public static ValidationResult validate(String httpsUrlString) {
 
         if (httpClient == null){
-            httpClient = HttpClients.createSystem();
+            // Tests the host of the url only, not the one it redirects to
+            httpClient = HttpClients.custom().useSystemProperties().disableRedirectHandling().build();
         }
 
         // 1. URL cleanup (HttpClient 5 still likes clean URIs)
@@ -44,8 +45,8 @@ public class HttpsCertificateValidator {
         try {
             // execute(request, responseHandler) handles the connection release automatically
             return httpClient.execute(request, response -> {
-                // Check status code (e.g., 200 OK)
-                if (response.getCode() >= 200 && response.getCode() < 300) {
+                // Check status code (e.g., 200 OK); a redirect comes after the certificate was accepted
+                if (response.getCode() >= 200 && response.getCode() < 400) {
                     return new ValidationResult(ValidationResultStatus.VALID, null);
                 }
                 return new ValidationResult(ValidationResultStatus.INVALID, "Status: " + response.getCode());

@@ -1,11 +1,16 @@
 package org.assimbly.dil.validation;
 
+import com.sun.net.httpserver.HttpServer;
 import org.assimbly.util.error.ValidationErrorMessage;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,5 +46,28 @@ class UrlValidatorTest {
                 )
         );
         assertNull(validator.validate(ING_FX_RATES_URL));
+    }
+
+    @Test
+    void redirectIsReachableButNotFollowed() throws Exception {
+        AtomicBoolean followed = new AtomicBoolean();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/start", exchange -> {
+            exchange.getResponseHeaders().add("Location", "/target");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.createContext("/target", exchange -> {
+            followed.set(true);
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            assertNull(new UrlValidator().validate("http://127.0.0.1:" + server.getAddress().getPort() + "/start"));
+            assertFalse(followed.get());
+        } finally {
+            server.stop(0);
+        }
     }
 }

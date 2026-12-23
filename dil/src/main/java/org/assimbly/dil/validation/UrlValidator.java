@@ -77,6 +77,8 @@ public class UrlValidator {
         HttpURLConnection httpUrlConn = (HttpURLConnection) URI.create(url).toURL().openConnection();
         try {
             httpUrlConn.setRequestMethod("HEAD");
+            // A redirect is an answer too; following it would connect to a host nobody asked to test
+            httpUrlConn.setInstanceFollowRedirects(false);
             httpUrlConn.setConnectTimeout(timeoutMs);
             httpUrlConn.setReadTimeout(timeoutMs);
             httpUrlConn.setRequestProperty("User-Agent", userAgent);
