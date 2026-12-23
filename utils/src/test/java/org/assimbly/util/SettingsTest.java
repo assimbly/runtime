@@ -41,7 +41,9 @@ class SettingsTest {
             Map.entry(Settings.QUARTZ_MISFIRE_THRESHOLD, "QUARTZ_MISFIRE_THRESHOLD"),
             Map.entry(Settings.QUARTZ_MISFIRE_WATCHDOG_INTERVAL, "QUARTZ_MISFIRE_WATCHDOG_INTERVAL"),
             Map.entry(Settings.GEMINI_API_KEY, "GEMINI_API_KEY"),
-            Map.entry(Settings.GEMINI_MODEL_NAME, "GEMINI_MODEL_NAME"));
+            Map.entry(Settings.GEMINI_MODEL_NAME, "GEMINI_MODEL_NAME"),
+            Map.entry(Settings.MUTUAL_TLS_CLIENT_CERTIFICATE_HEADER, "ASSIMBLY_MUTUAL_TLS_CLIENT_CERTIFICATE_HEADER"),
+            Map.entry(Settings.MUTUAL_TLS_TRUSTED_PROXY_CERTIFICATES, "ASSIMBLY_MUTUAL_TLS_TRUSTED_PROXY_CERTIFICATES"));
 
     @Test
     void everySettingIsUnderAssimblyAndFindsTheEnvironmentVariableInUse() throws IllegalAccessException {
